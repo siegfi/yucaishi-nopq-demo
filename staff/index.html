@@ -30,6 +30,7 @@
   .spin { display:inline-block; width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--main); border-radius:50%; animation:sp .8s linear infinite; vertical-align:-2px; margin-right:6px; } @keyframes sp { to { transform:rotate(360deg); } }
   .center { text-align:center; padding:30px 0; } .login { max-width:380px; margin:8vh auto 0; padding:0 14px; } .login h1 { font-size:var(--fs-lg); color:var(--main); margin:0 0 4px; } .err { color:var(--bad); font-size:var(--fs-sm); margin-top:8px; }
   @media (max-width:760px) { .grid2 { grid-template-columns:1fr; } .trow { grid-template-columns:1fr 1fr; } .trow.head { display:none; } .rrow { grid-template-columns:1fr; } }
+  .drop { border:2px dashed var(--line); border-radius:6px; padding:14px; text-align:center; margin-top:10px; }   /* 2026-11-26 第 ④ 步（匯入）：選檔區 */
   /* 11-12 訂單與額度（28n） */
   .orow { display:grid; grid-template-columns:1.4fr 1.6fr 1fr; gap:8px; padding:8px 0; border-top:1px solid var(--line); align-items:start; font-size:var(--fs-sm); word-break:break-word; }
   .orow.p3 { grid-template-columns:2fr 1fr 130px; align-items:center; } .orow .full { grid-column:1/-1; }
@@ -50,7 +51,7 @@
 </div>
 <div id="app" class="hidden">
   <header class="top"><span class="brand">NOPQ通・staff 後台</span><span class="who"><span id="who"></span><button class="btn sm ghost" data-act="logout">登出</button></span></header>
-  <nav class="tabs" id="tabs"><a href="#/" data-t="cases">案件總覽</a><a href="#/import" data-t="import">匯入名單</a><a href="#/account" data-t="account">建帳號</a><a href="#/consent" data-t="consent">同意登錄</a><a href="#/age" data-t="age">年齡</a><a href="#/assign" data-t="assign">指派老師</a><a href="#/guide" data-t="guide">校系指引</a><a href="#/orders" data-t="orders">訂單與額度</a></nav>
+  <nav class="tabs" id="tabs"><a href="#/" data-t="cases">案件總覽</a><a href="#/import" data-t="import">匯入名單</a><a href="#/activate" data-t="activate">開通碼</a><a href="#/account" data-t="account">建帳號</a><a href="#/consent" data-t="consent">同意登錄</a><a href="#/age" data-t="age">年齡</a><a href="#/assign" data-t="assign">指派老師</a><a href="#/guide" data-t="guide">校系指引</a><a href="#/orders" data-t="orders">訂單與額度</a></nav>
   <main id="view"></main>
 </div>
 <div id="toast" class="toast hidden"></div>
@@ -168,6 +169,8 @@ var SG = (function () {
   return { esc: esc, toFields: toFields, formToGuide: formToGuide, buildCall: buildCall, statusOf: statusOf, renderEditor: renderEditor, mergeWishlist: mergeWishlist, renderClassList: renderClassList, limitLine: limitLine };
 })();
 </script>
+<script src="activate.js"></script>
+<script src="activate_issue.js"></script>
 <script>
 'use strict';
 const SUPABASE_URL = 'https://phnulnhmasmyorhmplho.supabase.co';   // 本機平台會自動換成本機網址；上雲時換成正式 URL
@@ -185,8 +188,9 @@ const ERRS = {
   RECORDED_BY_REQUIRED: '缺少登錄人。', ATTACHMENT_REQUIRED: '紙本同意要填附件檔名。', CONSENT_AT_REQUIRED: '紙本同意要填簽署日期。', CONSENT_AT_INVALID: '簽署日期不能在未來。', DEPT_NOT_FOUND: '找不到這個校系。',
   NAME_REQUIRED: '要填名稱。', UNAUTHENTICATED: '登入已過期，請重新登入。', LINK_FAILED: '帳號沒建成，已經恢復原狀，請再試一次。', ADMIN_FAILED: '建帳號失敗，請稍後再試。', QUERY_TOO_SHORT: '至少輸入 2 個字。',
   CHANNEL_NOT_FOUND: '找不到這個通路代號', CHANNEL_INACTIVE: '這個通路已停用', PLAN_NOT_IN_CHANNEL: '這個通路沒有開這個方案',   // 2026-11-25 A7（29b staff_set_student_plan 的錯誤碼；字照主線指定）
+  CLIENT_REQUEST_ID_REUSED: '這份名單跟剛才預覽的不一樣，請重新預覽再匯入。',   // 2026-11-26 第 ④ 步（匯入）：29o_roster_import.sql:212，新字待 owner 確認
 };
-const FIELD_NAMES = { guide: '指引內容的格式不對', 'N.required': 'N 的必交／選交選項不對', 'O.required': 'O 的必交／選交選項不對', 'P.required': 'P 的必交／選交選項不對', 'Q.required': 'Q 的必交／選交選項不對', deptCode: '校系代碼不存在', terms: '用語要 1～30 個、每個最多 30 字', sourceQuote: '指引原句最多 300 字', email: 'email 格式不對', 'password（8–72 字元）': '暫時密碼要 8～72 字元', p_age_status: '年齡選項不對' };
+const FIELD_NAMES = { channelCode: '通路代號', guide: '指引內容的格式不對', 'N.required': 'N 的必交／選交選項不對', 'O.required': 'O 的必交／選交選項不對', 'P.required': 'P 的必交／選交選項不對', 'Q.required': 'Q 的必交／選交選項不對', deptCode: '校系代碼不存在', terms: '用語要 1～30 個、每個最多 30 字', sourceQuote: '指引原句最多 300 字', email: 'email 格式不對', 'password（8–72 字元）': '暫時密碼要 8～72 字元', p_age_status: '年齡選項不對' };
 const detailText = (x) => (Array.isArray(x) ? x.map(detailText).join('、') : x && typeof x === 'object' ? x.note || '' : FIELD_NAMES[String(x)] || String(x));
 const errText = (d) => (ERRS[d.error] || '這個動作沒做成，請再按一次。還是不行，請把畫面截圖給育才仕行政。') + (d.detail != null && d.detail !== '' ? '：' + detailText(d.detail) : '');
 let toastTimer = 0;
@@ -194,6 +198,7 @@ function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.classNam
 async function call(fn, args, opts = {}) {
   const { data, error } = await sb.rpc(fn, args || {});
   if (error) {
+    if (opts.optional && (error.code === 'PGRST202' || error.status === 404)) return { ok: false, error: 'FN_MISSING', missing: true };   // 2026-11-26 第 ④ 步（匯入）：函式還沒上線時回記號，由呼叫端退回舊做法，不跳「連線失敗」
     if (error.status === 401 || error.code === 'PGRST301' || /JWT|expired/i.test(error.message || '')) { await toLogin('登入已過期，請重新登入。'); throw new Error('AUTH'); }
     if (error.status === 403 || error.code === '42501') { toast('這個帳號沒有權限做這件事。', true); throw new Error('DENIED'); }
     toast('連線失敗，請稍後再試。', true); throw new Error('NET');
@@ -228,41 +233,94 @@ async function enter() {
 }
 async function loadBase() {
   const [c, t, h] = await Promise.all([call('staff_list_cases', { p: {} }), call('staff_list_teachers'), call('staff_list_cohorts', { p_season: null })]);
-  S.cases = c.items || []; S.teachers = t.items || []; S.cohorts = h.items || [];
+  S.cases = c.items || []; S.teachers = t.items || []; S.cohorts = h.items || []; S.casesAt = Date.now();
 }
 window.addEventListener('hashchange', () => { if (S.me) route(); });
-const VIEWS = { '#/': 'cases', '#/import': 'import', '#/account': 'account', '#/consent': 'consent', '#/age': 'age', '#/assign': 'assign', '#/guide': 'guide', '#/orders': 'orders' };
+const VIEWS = { '#/': 'cases', '#/import': 'import', '#/activate': 'activate', '#/account': 'account', '#/consent': 'consent', '#/age': 'age', '#/assign': 'assign', '#/guide': 'guide', '#/orders': 'orders' };
 function route() {
   window.scrollTo(0, 0); const k = VIEWS[location.hash || '#/'] || 'cases';
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.t === k)); (VIEW[k])();
 }
 const view = (html) => { $('view').innerHTML = html; };
-const TRACK = { bigClass: '大班', oneOnOne: '1 對 1' }, DOC_STATUS = { notStarted: '未開始', outlining: '整理中', drafting: '寫稿中', awaitingReview: '待批改', finalized: '定稿', exported: '已匯出' };
+const TRACK = { bigClass: '大班', oneOnOne: '1 對 1' };
+// 2026-11-28 用詞表 v0.1：後台舊的稿件狀態（CaseDoc.status，後端 staff_get_case 只回這一套）對到下面狀態表的鍵，字一律讀狀態表。
+// 前六個鍵對應有依據：28e_journey.sql 的狀態推進寫入 outlining／drafting／awaitingReview／finalized；notStarted 是預設值；exported 只有行政手動設。
+// 後五個（inventory、materialReady、outlineApproved、aiListed、feedbackSent）是 27 號舊流程的值，新流程不再寫入，對法是我的判斷【待確認】。
+const DOC_STATUS = { notStarted: 'warmup', inventory: 'warmup', materialReady: 'warmup', outlining: 'interviewing', outlineApproved: 'draft_open', drafting: 'draft_open', awaitingReview: 'review_pending', aiListed: 'review_pending', feedbackSent: 'draft_open', finalized: 'finalized', exported: 'exported' };
+// NOPQ 稿的狀態字：學生頁、老師頁、後台各放一份，內容逐字相同（用詞表 v0.1 C 組）
+const NOPQ_STATE_TEXT = { warmup: '還沒開始', interviewing: '問答中', assignment_pending: '問答中', submission_pending: '問答中', feedback_pending: '問答中', feedback_published: '問答中', draft_open: '寫稿中', self_check_pending: '檢查中', review_pending: '待批改', finalized: '定稿', exported: '已匯出' };
+const nopqStateText = (state, lastDecision) => (state === 'draft_open' && lastDecision === 'return' ? '已退回' : NOPQ_STATE_TEXT[state] || '');
+// 畫面上不出現英文程式值：查得到才用中文，查不到寫「其他（原值）」，不留空白、不原樣印英文【待確認】
+const textOf = (map, k) => (k != null && Object.prototype.hasOwnProperty.call(map, k) ? map[k] : '');
+const otherText = (v) => `其他（${v == null || v === '' ? '沒有資料' : v}）`;
+const docStatusText = (s) => textOf(NOPQ_STATE_TEXT, textOf(DOC_STATUS, s)) || otherText(s);
+// 案件階段（StudentCase.stage，27d_case_cohort.sql 的檢查條件共九個值）。字由用詞同事 2026-11-28 定案；案件階段與稿的狀態是兩套，只有意思一樣的才用同一個字
+const STAGE_TEXT = { start: '還沒開始', scan: '起點掃描', inventory: '盤點學習歷程', wishlist: '選志願', outline: '大綱', draft: '寫稿中', review: '批改中', export: '已匯出', closed: '結案' };
+const stageText = (s) => textOf(STAGE_TEXT, s) || otherText(s);
+// 同意登錄的來源（GuardianConsent.method 只有 paper／tally；scopeVersion 的 v2-paper、v2-demo 與登錄人 demo-seed 是資料裡看得到的值）
+const CONSENT_SRC = { paper: '紙本同意書', 'v2-paper': '紙本同意書（新版）', tally: 'Tally 表單', 'demo-seed': '示範資料', 'v2-demo': '示範資料（新版）' };
+const consentSrcText = (v) => textOf(CONSENT_SRC, v) || otherText(v);
+const consentRecorderText = (v) => (v == null || v === '' ? '—' : textOf(CONSENT_SRC, v) || String(v));   // 登錄人是行政的 email 就原樣顯示，只有系統帳號代號才翻
 const when = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? String(iso).slice(0, 10) : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
 const studentOptions = (sel) => (S.cases || []).map((c) => `<option value="${esc(c.studentId)}" data-email="${esc(c.email || '')}" data-case="${esc(c.caseId)}" ${sel === c.studentId ? 'selected' : ''}>${esc(c.nickname)}（${esc(c.email || '無 email')}）</option>`).join('');
 // ── 案件總覽 ──
 function viewCases() {
   const f = S.ui.cf = S.ui.cf || { q: '', track: '' };
-  view(`<div class="card"><h2>案件總覽（${(S.cases || []).length}）</h2><div class="grid2"><div><label class="f" for="c-q">搜尋（暱稱或 email）</label><input type="text" id="c-q" data-in="cf" data-k="q" value="${esc(f.q)}"></div>
+  view(`<div class="card"><h2 id="case-count">案件總覽（${(S.cases || []).length}）</h2><div class="grid2"><div><label class="f" for="c-q">搜尋（暱稱或 email）</label><input type="text" id="c-q" data-in="cf" data-k="q" value="${esc(f.q)}"></div>
     <div><label class="f" for="c-track">軌別</label><select id="c-track" data-in="cf" data-k="track"><option value="">全部</option><option value="bigClass" ${f.track === 'bigClass' ? 'selected' : ''}>大班</option><option value="oneOnOne" ${f.track === 'oneOnOne' ? 'selected' : ''}>1 對 1</option></select></div></div>
     <div class="row" style="margin-top:10px"><button class="btn sm" data-act="reloadCases">查詢</button></div></div>
     <div class="card"><div class="trow head"><div>學生</div><div>班別／軌別</div><div>老師</div><div>階段／文件</div><div>下一步／卡在哪</div></div><div id="case-list">${caseRows()}</div></div><div id="case-detail"></div>`);
+  refreshCases();
 }
 const caseRows = () => (S.cases || []).map((c) => `<div class="trow pick" data-act="openCase" data-id="${esc(c.caseId)}"><div><b>${esc(c.nickname)}</b><div class="muted small">${esc(c.email || '')}</div></div>
   <div>${esc(c.cohortName || '—')}<div class="muted small">${esc(TRACK[c.track] || c.track)}</div></div><div>${esc(c.teacherName || '（未指派）')}</div>
-  <div><span class="pill main">${esc(c.stage)}</span><span class="pill ${c.hasAiConsent ? 'ok' : 'warn'}">${c.hasAiConsent ? '已同意使用 AI' : '還沒同意使用 AI'}</span><div class="muted small">文件 ${c.docDone}／${c.docTotal} 已完成</div></div>
+  <div><span class="pill main">${esc(stageText(c.stage))}</span><span class="pill ${c.hasAiConsent ? 'ok' : 'warn'}">${c.hasAiConsent ? '已同意使用 AI' : '還沒同意使用 AI'}</span><div class="muted small">文件 ${c.docDone}／${c.docTotal} 已完成</div>${caseDocTags(c.docs)}</div>
   <div class="small">${esc(c.nextAction || '—')}${c.blocker ? `<div><span class="pill bad">${esc(c.blocker)}</span></div>` : ''}</div></div>`).join('') || '<p class="muted">沒有符合的案件。</p>';
 IN.cf = (el) => { S.ui.cf[el.dataset.k] = el.value; };
 ACT.reloadCases = async () => {
   const f = S.ui.cf, p = {}; if (f.q.trim()) p.q = f.q.trim(); if (f.track) p.track = f.track;
   const r = await call('staff_list_cases', { p }); if (!r.ok) return; S.cases = r.items; $('case-list').innerHTML = caseRows(); $('case-detail').innerHTML = '';
 };
+// 2026-11-28 案件列的稿件標籤：後端 staff_list_cases 有回 docs 才畫，沒回（undefined 或不是陣列）就是空字串，那一列跟以前一樣。類型與系名的寫法同下面 openCase 的明細頁。
+const DOC_TYPE_NAME = { N_diverseSummary: 'N 多元表現綜整心得', O_reflection: 'O 高中學習歷程反思', P_motivation: 'P 就讀動機', Q_futurePlan: 'Q 未來學習計畫與生涯規劃' };
+const caseDocTags = (docs) => {
+  if (!Array.isArray(docs)) return '';
+  let rest = 0; const tags = [];
+  docs.forEach((d) => {
+    if (!d || typeof d !== 'object') return;
+    const returned = d.state === 'draft_open' && d.lastReviewDecision === 'return';
+    const cls = d.state === 'review_pending' ? 'warn' : d.state === 'finalized' ? 'ok' : returned ? 'bad' : '';
+    if (!cls) { rest++; return; }
+    const name = d.nopqType === 'X_extraWriting' ? ((d.itemCode || '') + ' ' + (d.itemLabel || '')).trim() : (DOC_TYPE_NAME[d.nopqType] || d.nopqType);
+    const dept = d.deptName || d.schoolName || '';
+    const word = d.status === 'exported' ? docStatusText('exported') : (nopqStateText(d.state, d.lastReviewDecision) || docStatusText(d.status));
+    tags.push(`<span class="pill ${cls}">${esc(name)}${dept ? '｜' + esc(dept) : ''}｜${esc(word)}</span>`);
+  });
+  if (rest) tags.push(`<span class="muted">另有 ${rest} 篇還在寫</span>`);
+  return tags.length ? `<div class="small">${tags.join('')}</div>` : '';
+};
+// 2026-11-28 進案件總覽時重讀列表：先用手上的舊資料畫，讀回來再重畫；讀失敗維持舊資料（call 已照現行方式提示）。條件與「查詢」鈕同一套，沒填條件就跟 loadBase 一樣讀全部，所以其他頁面共用的 S.cases 不受影響。
+let casesBusy = false;
+const casesParams = () => { const f = S.ui.cf || {}, p = {}; if ((f.q || '').trim()) p.q = f.q.trim(); if (f.track) p.track = f.track; return JSON.stringify(p); };
+async function refreshCases() {
+  if (casesBusy || !S.me || (S.casesAt && Date.now() - S.casesAt < 2000)) return;   // 2 秒內剛讀過（登入後 loadBase 緊接著 route()）不重複讀
+  casesBusy = true;
+  try {
+    const key = casesParams(), r = await call('staff_list_cases', { p: JSON.parse(key) });
+    if (!r.ok || !Array.isArray(r.items) || !S.me || casesParams() !== key) return;   // 失敗或讀的期間條件又改了：保留現有資料
+    S.cases = r.items; S.casesAt = Date.now();
+    const list = $('case-list'); if (!list) return;   // 已經換到別頁：只更新資料
+    const sel = list.querySelector('.trow.sel'), selId = sel && sel.dataset.id;
+    list.innerHTML = caseRows(); if ($('case-count')) $('case-count').textContent = `案件總覽（${S.cases.length}）`;
+    if (selId) list.querySelectorAll('.trow').forEach((x) => x.classList.toggle('sel', x.dataset.id === selId));
+  } catch (e) { if (!KNOWN.has(e.message) && e.message !== 'NOT_STAFF') console.warn('refreshCases', e.message); } finally { casesBusy = false; }
+}
 ACT.openCase = async (el) => {
   const r = await call('staff_get_case', { p_case_id: el.dataset.id }); if (!r.ok) return; const st = r.student || {}, cs = r.consent, docs = r.docs || [];
   document.querySelectorAll('#case-list .trow').forEach((x) => x.classList.toggle('sel', x === el));
   $('case-detail').innerHTML = `<div class="card"><h2>${esc(st.nickname)}｜案件明細</h2><div class="muted small">${esc(st.email || '')}｜${esc(st.school || '')} ${esc(st.gradeYear || '')}｜班別 ${esc((r.cohort || {}).name || '—')}｜老師 ${esc((r.teacher || {}).name || '（未指派）')}</div>
-    <h3>文件</h3>${docs.map((d) => `<div class="row spread"><span>${esc(d.nopqType === 'X_extraWriting' ? ((d.itemCode || '') + ' ' + (d.itemLabel || '')).trim() : ({ N_diverseSummary: 'N 多元表現綜整心得', O_reflection: 'O 學習歷程反思', P_motivation: 'P 就讀動機', Q_futurePlan: 'Q 未來規劃' }[d.nopqType] || d.nopqType))}${d.deptName ? '｜' + esc(d.schoolName || '') + ' ' + esc(d.deptName) : ''}</span><span class="pill main">${esc(DOC_STATUS[d.status] || d.status)}</span></div>`).join('') || '<span class="muted">沒有文件</span>'}
-    <h3>同意</h3>${cs ? `${esc(cs.consentBy === 'self' ? '本人' : '監護人')}簽｜${esc(cs.method)}｜${esc(when(cs.consentAt))}｜AI 處理${cs.aiProcessingConsent ? '同意' : '不同意'}｜登錄人 ${esc(cs.recordedBy || '—')}${cs.revokedAt ? '｜<b>已撤回</b>' : ''}` : '<span class="pill warn">沒有同意紀錄</span>'}
+    <h3>文件</h3>${docs.map((d) => `<div class="row spread"><span>${esc(d.nopqType === 'X_extraWriting' ? ((d.itemCode || '') + ' ' + (d.itemLabel || '')).trim() : ({ N_diverseSummary: 'N 多元表現綜整心得', O_reflection: 'O 高中學習歷程反思', P_motivation: 'P 就讀動機', Q_futurePlan: 'Q 未來學習計畫與生涯規劃' }[d.nopqType] || d.nopqType))}${d.deptName ? '｜' + esc(d.schoolName || '') + ' ' + esc(d.deptName) : ''}</span><span class="pill main">${esc(docStatusText(d.status))}</span></div>`).join('') || '<span class="muted">沒有文件</span>'}
+    <h3>同意</h3>${cs ? `${esc(cs.consentBy === 'self' ? '本人' : '監護人')}簽｜${esc(consentSrcText(cs.method))}｜${esc(when(cs.consentAt))}｜AI 處理${cs.aiProcessingConsent ? '同意' : '不同意'}｜登錄人 ${esc(consentRecorderText(cs.recordedBy))}${cs.revokedAt ? '｜<b>已撤回</b>' : ''}` : '<span class="pill warn">沒有同意紀錄</span>'}
     <h3>盤點與志願</h3><div class="muted">八類條目 ${(r.entries || {}).total || 0} 筆｜志願 ${(r.wishlist || []).length} 個</div></div>`;
 };
 // ── 匯入名單（CSV 欄沿用 staff_import_roster）──
@@ -280,10 +338,12 @@ function parseCsv(text) {
 }
 const yesNo = (v) => { const s = String(v || '').trim().toLowerCase(); return /^(y|yes|true|1|是|有|勾|同意)$/.test(s) ? true : /^(n|no|false|0|否|無|不|不同意)$/.test(s) ? false : null; };
 const consentWho = (v) => { const s = String(v || '').trim().toLowerCase(); return ['guardian', '監護人', '家長'].includes(s) ? 'guardian' : ['self', '本人'].includes(s) ? 'self' : null; };
-function toRosterRows(text) {
-  const t = parseCsv(text.replace(/^﻿/, '')); if (!t.length) return []; const head = t[0].map((h) => h.trim());
-  return t.slice(1).map((cells) => {
-    const r = Object.fromEntries(head.map((h, i) => [h, (cells[i] || '').trim()])), row = { email: r.email, nickname: r.nickname, school: r.school || null, gradeYear: r.gradeYear || null };
+// 2026-11-26 第 ④ 步（匯入）：表格 → 匯入函式要的列。吃「列的陣列」（CSV、Excel 讀出來都先變成這個形狀），同意欄檢查與 parseError 只寫這一處
+function tableToRoster(t) {
+  const rows = (t || []).filter((r) => r.some((c) => c != null && String(c).trim() !== '')); if (!rows.length) return [];
+  const head = rows[0].map((h) => (h == null ? '' : String(h).trim()));
+  return rows.slice(1).map((cells) => {
+    const r = Object.fromEntries(head.map((h, i) => [h, String(cells[i] == null ? '' : cells[i]).trim()])), row = { email: r.email, nickname: r.nickname, school: r.school || null, gradeYear: r.gradeYear || null };
     if (r.consentBy) {
       const who = consentWho(r.consentBy), ai = yesNo(r.aiProcessingConsent), ex = r.experienceOptIn ? yesNo(r.experienceOptIn) : false;
       const bad = [who === null && `consentBy「${r.consentBy}」`, ai === null && `aiProcessingConsent「${r.aiProcessingConsent}」`, ex === null && `experienceOptIn「${r.experienceOptIn}」`].filter(Boolean);
@@ -293,37 +353,166 @@ function toRosterRows(text) {
     return row;
   });
 }
-function viewImport() {
-  const u = S.ui; u.imp = u.imp || { cohort: (S.cohorts[0] || {}).id || '', text: '', rows: [], result: null };
-  view(`<div class="card"><h2>匯入名單</h2><p class="muted" style="margin:0 0 6px">貼上或上傳 CSV（第一列是欄名）。有同意欄的新生會一併建檔；沒有同意欄的新生會標「待補同意」不建檔。登錄人由系統帶入你的 email。</p>
-    <label class="f" for="i-cohort">要匯入到哪個班別</label><select id="i-cohort" data-in="impCohort">${S.cohorts.map((c) => `<option value="${esc(c.id)}" ${u.imp.cohort === c.id ? 'selected' : ''}>${esc(c.name)}（${esc(TRACK[c.track] || c.track)}｜${c.caseCount} 人）</option>`).join('')}</select>
-    <div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="csvTemplate">下載 CSV 範本</button><label class="btn sm ghost" style="margin:0">上傳 CSV<input type="file" id="i-file" accept=".csv,text/csv" class="hidden" data-in="impFile"></label></div>
-    <label class="f" for="i-text">CSV 內容</label><textarea id="i-text" data-in="impText" placeholder="${esc(CSV_COLUMNS.join(','))}">${esc(u.imp.text)}</textarea>
-    <div class="row" style="margin-top:8px"><button class="btn" data-act="impPreview">預覽</button><button class="btn" id="i-go" data-act="impGo" ${u.imp.rows.length && !u.imp.rows.some((r) => r.parseError) ? '' : 'disabled'}>確認匯入</button></div></div><div id="imp-out">${impPreviewHtml()}</div>`);
+const toRosterRows = (text) => tableToRoster(parseCsv(text.replace(/^﻿/, '')));
+// 2026-11-26 第 ④ 步（匯入）：讀 Excel。read-excel-file 釘 9.3.14，點到 Excel 才載入（寫法照學生頁 app/core.js 的 pdfjsReady）
+// SRI（integrity）今晚不能下載單檔、算不出雜湊【待確認】：施工時產一次填進 XLSX_SRI；空字串就不加這個屬性
+const XLSX_URL = 'https://cdn.jsdelivr.net/npm/read-excel-file@9.3.14/bundle/read-excel-file.min.js', XLSX_SRI = '';
+let xlsxLoad = null;
+const xlsxFn = () => { const g = window.readXlsxFile; return typeof g === 'function' ? g : g && typeof g.default === 'function' ? g.default : null; };
+function xlsxReady() {
+  if (xlsxFn()) return Promise.resolve(xlsxFn());
+  if (!xlsxLoad) {
+    xlsxLoad = new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = XLSX_URL; s.crossOrigin = 'anonymous'; if (XLSX_SRI) s.integrity = XLSX_SRI;
+      s.onload = () => { const f = xlsxFn(); if (f) res(f); else { s.remove(); xlsxLoad = null; rej(new Error('XLSX_LOAD')); } };
+      s.onerror = () => { s.remove(); xlsxLoad = null; rej(new Error('XLSX_LOAD')); };
+      document.head.appendChild(s);
+    });
+  }
+  return xlsxLoad;
+}
+// 儲存格轉字串：日期一律用 getUTC*（工具回的是 UTC 午夜還是本地午夜今晚沒實測，走查用兩個時區各讀一次）；數字 String；布林 true／false；空 ''
+const cellStr = (v) => {
+  if (v == null) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') return isNaN(v) ? '' : `${v.getUTCFullYear()}-${String(v.getUTCMonth() + 1).padStart(2, '0')}-${String(v.getUTCDate()).padStart(2, '0')}`;
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  return String(v).trim();
+};
+// 回傳形狀兩種都收：第一個元素同時有 sheet 與 data → 取第一張工作表的 data；否則當成列的陣列
+function xlsxTable(res) {
+  const first = Array.isArray(res) ? res[0] : null;
+  const rows = first && !Array.isArray(first) && typeof first === 'object' && 'sheet' in first && 'data' in first ? first.data : res;
+  return Array.isArray(rows) ? rows.map((r) => (Array.isArray(r) ? r.map(cellStr) : [])) : [];
+}
+const impExt = (f) => String((/\.([A-Za-z0-9]+)$/.exec((f && f.name) || '') || [])[1] || '').toLowerCase();
+const IMP_MSG = { NO_EMAIL: '找不到 email 這一欄，請用範本。', XLS: '舊版 Excel（.xls）讀不了，請另存成 .xlsx 再上傳。', LIB: '讀 Excel 的工具沒有載入，請檢查網路，或改用 CSV。', BAD: '這個檔案讀不到，請確認是 .xlsx 或 .csv。', EMPTY: '第一個工作表沒有資料。', NO_CH: '這個後台還不能一起掛通路' };
+async function viewImport() {
+  // 2026-11-26 第 ④ 步（匯入）：班別還沒讀到（S.cohorts 是 null）就先畫「載入中」，不碰 S.cohorts；loadBase 讀完後 enter() 會再 route() 一次，班別選單就補上，不是吞掉錯誤
+  if (!S.cohorts) { view('<div class="center muted"><span class="spin"></span>載入中…</div>'); return; }
+  await loadChannels(); if (VIEWS[location.hash || '#/'] !== 'import') return;
+  const u = S.ui; u.imp = u.imp || { cohort: '', ch: '', name: '', msg: '', rows: [], pv: null, result: null, reqId: '', ver: 0, busy: '', reading: false }; const x = u.imp;
+  if (!S.cohorts.some((c) => c.id === x.cohort)) x.cohort = (S.cohorts[0] || {}).id || '';
+  const chOn = !!S.chOk && (S.channels || []).some((c) => c.active); if (!chOn) x.ch = '';
+  view(`<div class="card"><h2>匯入名單</h2><p class="muted" style="margin:0 0 6px">上傳 Excel（也可以用 CSV），第一列是欄名。有同意欄的新生會一併建檔；沒有同意欄的新生會標「待補同意」不建檔。登錄人由系統帶入你的 email。</p>
+    <label class="f" for="i-cohort">要匯入到哪個班別</label><select id="i-cohort" data-in="impCohort">${S.cohorts.map((c) => `<option value="${esc(c.id)}" ${x.cohort === c.id ? 'selected' : ''}>${esc(c.name)}（${esc(TRACK[c.track] || c.track)}｜${c.caseCount} 人）</option>`).join('')}</select>
+    ${chOn ? `<label class="f" for="i-ch">通路代號（從補習班或合作單位來的學生才選）</label><select id="i-ch" data-in="impCh">${chOptions(x.ch)}</select>` : ''}
+    <div class="drop"><p style="margin:0 0 8px">選一個 Excel 檔。</p><label class="btn ghost" style="margin:0">選檔案<input type="file" id="i-file" accept=".xlsx,.csv" class="hidden" data-in="impFile"></label>
+      <div class="muted small" id="i-fileinfo" style="margin-top:8px">${x.reading ? '<span class="spin"></span>讀取中…' : x.name ? `目前選的：${esc(x.name)}，共 ${x.rows.length} 列` : ''}</div>${x.msg ? `<div class="err" role="alert">${esc(x.msg)}</div>` : ''}</div>
+    <div class="row" style="margin-top:8px"><a class="btn sm ghost" href="roster_template.xlsx" download>下載 Excel 範本</a><button class="btn sm ghost" data-act="csvTemplate">下載 CSV 範本</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn" data-act="impPreview" ${x.rows.length && !x.busy && !x.reading ? '' : 'disabled'}>預覽</button><button class="btn" id="i-go" data-act="impGo" ${impCanGo(x) ? '' : 'disabled'}>確認匯入</button></div></div><div id="imp-out">${impPreviewHtml()}</div>`);
+}
+// 預覽成功、而且有可建或可接上的列才開〔確認匯入〕；預覽函式不存在、退回前端預覽時照舊：沒有讀不懂的列就開
+function impCanGo(x) {
+  if (!x.pv || x.busy || x.result || !x.rows.length) return false;
+  return x.pv.server ? x.pv.counts.canCreate + x.pv.counts.linkExisting > 0 : !x.rows.some((r) => r.parseError);
+}
+const PV_ERR = { INVALID_EMAIL: 'Email 格式不對', EMAIL_REQUIRED: '缺 Email', DUPLICATE_IN_FILE: '同一份檔裡 Email 重複', EMAIL_UNAVAILABLE: '這個 Email 不能用', NICKNAME_REQUIRED: '缺暱稱' };
+const rowErrText = (c) => PV_ERR[c] || ERRS[c] || c || '';
+const rowLabel = (r) => r.status === 'created' ? ['可以建', 'ok'] : r.status === 'linked' ? ['已經有帳號，接上', 'ok'] : r.status === 'failed' ? [rowErrText(r.error) || '失敗', 'bad'] : (ROW_STATUS[r.status] || [r.status, '']);
+const chNote = (x) => (x.channel === 'keptChannel' ? '學生原本就有別的通路，沒有改。' : x.channel === 'planNotInChannel' ? '這位學生的方案不在這個通路裡，沒有掛上。' : '');
+// 伺服器預覽回的列只含送出去的那幾列（前端讀不懂同意欄的列沒送），這裡依檔案順序對回去，列號用檔案裡的第幾列
+function pvLines(x) {
+  const srv = (x.pv.srv.rows || []); let k = 0;
+  return x.rows.map((r, i) => {
+    if (r.parseError) return { n: i + 1, email: r.email || '', nickname: r.nickname || '', label: r.parseError, cls: 'bad', login: false, note: '' };
+    const s = srv[k++] || {}, l = rowLabel(s);
+    return { n: i + 1, email: s.email || r.email || '', nickname: s.nickname || r.nickname || '', label: l[0], cls: l[1], login: s.hasLogin === true, note: chNote(s) };
+  });
 }
 function impPreviewHtml() {
-  const x = S.ui.imp, rs = x.rows; if (x.result) return impResultHtml(x.result); if (!rs.length) return '';
+  const x = S.ui.imp; if (x.result) return impResultHtml(x.result);
+  if (x.busy === 'pv') return '<div class="card"><p class="muted" style="margin:0"><span class="spin"></span>正在檢查…</p></div>';
+  const pv = x.pv; if (!pv) return ''; if (pv.local) return localPreviewHtml(x);
+  const c = pv.counts;
+  return `<div class="card"><h3 style="margin-top:0">預覽（還沒建）</h3>${pvLines(x).map((l) => `<div class="rrow"><div>第 ${l.n} 列 ${esc(l.nickname)}<div class="muted small">${esc(l.email)}</div></div><div><span class="pill ${l.cls}">${esc(l.label)}</span>${l.login ? '<span class="pill">已經有登入帳號</span>' : ''}</div><div class="small">${esc(l.note)}</div></div>`).join('')}
+    <p style="margin:8px 0 0">可建 <b>${c.canCreate}</b>、接上既有 <b>${c.linkExisting}</b>、有問題 <b>${c.problem}</b>。有問題的那一列不會建，其他照建。</p></div>`;
+}
+// 預覽函式不存在時的前端預覽（原本的寫法，只看同意欄有沒有、誰簽）
+function localPreviewHtml(x) {
+  const rs = x.rows;
   return `<div class="card"><h3 style="margin-top:0">預覽（共 ${rs.length} 列）</h3>${rs.map((r, i) => `<div class="rrow"><div>${i + 1}. ${esc(r.email || '（沒有 email）')}　${esc(r.nickname || '')}</div><div>${esc(r.school || '')}</div>
     <div>${r.parseError ? `<span class="pill bad">${esc(r.parseError)}</span>` : r.consent ? `<span class="pill ok">${r.consent.consentBy === 'self' ? '本人' : '監護人'}簽</span><span class="pill">AI 處理${r.consent.aiProcessingConsent ? '同意' : '不同意'}</span>` : '<span class="pill warn">無同意欄（新生不建檔）</span>'}</div></div>`).join('')}</div>`;
 }
 const ROW_STATUS = { created: ['新建檔', 'ok'], linked: ['接上既有學生', 'ok'], linkedNeedsConsent: ['接上，待補同意', 'warn'], needsConsent: ['待補同意（未建檔）', 'warn'], consentRevoked: ['已撤回同意，請個別處理', 'bad'], failed: ['失敗', 'bad'] };
 function impResultHtml(r) {
+  // 2026-11-26 第 ④ 步（匯入）：29o 每列多 hasLogin、channel（applied／keptChannel／planNotInChannel）；failed 的原因翻成白話，沒對到的顯示原代碼
+  const note = (x) => [x.error ? rowErrText(x.error) : x.consentRecorded === true ? '登錄了新的同意書' : x.consentRecorded === false ? '同意書已登錄過，沒有重寫' : '', x.channel === 'applied' && r._ch ? `已掛上通路：${chName(r._ch)}` : chNote(x)].filter(Boolean).map(esc).join('<br>');
   return `<div class="card"><h3 style="margin-top:0">匯入結果</h3><p>新建檔 <b>${r.created}</b>｜接上既有 <b>${r.linked}</b>｜接上待補同意 <b>${r.linkedNeedsConsent || 0}</b>｜待補同意 <b>${r.needsConsent}</b>｜已撤回 <b>${r.consentRevoked || 0}</b>｜失敗 <b>${r.failed}</b></p>
-    ${(r.rows || []).map((x) => { const s = ROW_STATUS[x.status] || [x.status, '']; return `<div class="rrow"><div>${x.row}. ${esc(x.email || '')} ${esc(x.nickname || '')}</div><div><span class="pill ${s[1]}">${esc(s[0])}</span></div><div class="small">${x.error ? esc(x.error) : x.consentRecorded === true ? '登錄了新的同意書' : x.consentRecorded === false ? '同意書已登錄過，沒有重寫' : ''}</div></div>`; }).join('')}
-    <p class="muted small" style="margin-top:8px">新建檔的學生還沒有登入帳號，請到「建帳號」幫他建。</p></div>`;
+    ${(r.rows || []).map((x) => { const s = ROW_STATUS[x.status] || [x.status, '']; return `<div class="rrow"><div>${x.row}. ${esc(x.email || '')} ${esc(x.nickname || '')}</div><div><span class="pill ${s[1]}">${esc(s[0])}</span>${x.hasLogin === true ? '<span class="pill">已經有登入帳號</span>' : ''}</div><div class="small">${note(x)}</div></div>`; }).join('')}
+    <p class="muted small" style="margin-top:8px">新建檔的學生還沒有登入帳號，請到「<a href="#/activate">開通碼</a>」頁，幫他們產開通碼。</p></div>`;
 }
-IN.impCohort = (el) => { S.ui.imp.cohort = el.value; }; IN.impText = (el) => { S.ui.imp.text = el.value; S.ui.imp.rows = []; S.ui.imp.result = null; const g = $('i-go'); if (g) g.disabled = true; };
-IN.impFile = async (el) => { const f = el.files[0]; if (f) { S.ui.imp.text = await f.text(); S.ui.imp.rows = toRosterRows(S.ui.imp.text); S.ui.imp.result = null; viewImport(); } };
-ACT.impPreview = () => { const x = S.ui.imp; x.rows = toRosterRows(x.text); x.result = null; viewImport(); };
+// 2026-11-26 第 ④ 步（匯入）：檔案、班別、通路任何一樣改了，預覽與請求代號作廢（ver 加一，讓還在路上的舊結果回來時被丟掉）
+const impReset = (x) => { x.pv = null; x.result = null; x.reqId = ''; x.busy = ''; x.ver = (x.ver || 0) + 1; };
+const impArgs = (x, rows) => ({ cohortId: x.cohort, rows, ...(x.ch ? { channelCode: x.ch } : {}) });
+IN.impCohort = (el) => { const x = S.ui.imp; x.cohort = el.value; impReset(x); viewImport(); };
+IN.impCh = (el) => { const x = S.ui.imp; x.ch = el.value; impReset(x); viewImport(); };
+IN.impFile = async (el) => {
+  const f = el.files[0], x = S.ui.imp; if (!f) return;
+  impReset(x); x.rows = []; x.msg = ''; x.name = f.name; const ver = x.ver, ext = impExt(f);
+  const stop = (m) => { x.name = ''; x.rows = []; x.msg = m; x.reading = false; viewImport(); };
+  if (ext === 'xls') return stop(IMP_MSG.XLS);
+  if (ext !== 'xlsx' && ext !== 'csv') return stop(IMP_MSG.BAD);
+  x.reading = true; viewImport();
+  let t;
+  try {
+    if (ext === 'csv') t = parseCsv((await f.text()).replace(/^﻿/, ''));
+    else {
+      const read = await xlsxReady().catch(() => null); if (x.ver !== ver) return; if (!read) return stop(IMP_MSG.LIB);
+      t = xlsxTable(await read(f));
+    }
+  } catch (e) { if (x.ver !== ver) return; return stop(IMP_MSG.BAD); }
+  if (x.ver !== ver) return;
+  t = t.filter((r) => r.some((c) => c != null && String(c).trim() !== ''));
+  if (!t.length) return stop(ext === 'xlsx' ? IMP_MSG.EMPTY : IMP_MSG.BAD);
+  if (!t[0].some((h) => String(h).trim() === 'email')) return stop(IMP_MSG.NO_EMAIL);
+  const rows = tableToRoster(t);
+  if (rows.length > 300) return stop(ERRS.TOO_MANY_ROWS);
+  if (!rows.length) return stop(IMP_MSG.EMPTY);
+  x.rows = rows; x.reading = false; viewImport();
+};
+ACT.impPreview = async () => {
+  const x = S.ui.imp; if (!x.rows.length || x.busy) return; const sent = x.rows.filter((r) => !r.parseError).map(({ parseError, ...q }) => q);
+  impReset(x); const ver = x.ver; x.busy = 'pv'; viewImport();
+  let r;
+  try { r = sent.length ? await call('staff_preview_roster', { p: impArgs(x, sent) }, { optional: true }) : { ok: true, rows: [], counts: {} }; }
+  catch (e) { if (x.ver === ver) { x.busy = ''; viewImport(); } throw e; }
+  if (x.ver !== ver) return; x.busy = '';
+  if (r.missing) x.pv = { local: true };
+  else if (r.ok) {
+    const c = r.counts || {}, bad = x.rows.filter((q) => q.parseError).length;
+    x.pv = { server: true, sent, srv: r, counts: { canCreate: c.canCreate || 0, linkExisting: c.linkExisting || 0, problem: (c.problem || 0) + bad } };
+    x.reqId = `roster-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;   // 預覽成功時產生一次；同一份預覽重按不會匯兩次
+  }
+  viewImport();
+};
 ACT.csvTemplate = () => {
   const s = CSV_COLUMNS.join(',') + '\nstudent1@example.com,小安,○○高中,高三,guardian,王媽媽,,0912-345-678,2026-11-01,同意書掃描檔名.pdf,是,否,v2-paper\nstudent2@example.com,小柏,○○高中,高三,self,,林小柏,0922-000-111,2026-11-01,同意書掃描檔名2.pdf,是,否,v2-paper\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + s], { type: 'text/csv' })); a.download = '名單範本.csv'; a.click();
 };
 ACT.impGo = async (el) => {
-  const x = S.ui.imp; if (!x.cohort || !x.rows.length || x.rows.some((r) => r.parseError)) return; el.disabled = true;
-  const rows = x.rows.map(({ parseError, ...r }) => r), r = await call('staff_import_roster', { p_cohort_id: x.cohort, p_rows: rows, p_client_request_id: `roster-${Date.now()}` });
-  if (!r.ok) { el.disabled = false; return; } x.result = r; x.rows = []; await loadBase(); viewImport(); toast('匯入完成');
+  // 2026-11-26 第 ④ 步（匯入）：有預覽的結果就走 staff_import_roster_v2（送跟預覽同一份列、同一個請求代號）；函式不存在才退回舊的 staff_import_roster
+  const x = S.ui.imp, pv = x.pv; if (!pv || x.busy || !x.cohort || !x.rows.length) return; el.disabled = true; x.busy = 'go'; const ver = x.ver;
+  const done = () => { if (x.ver === ver) x.busy = ''; el.disabled = false; };
+  let r = null, old = false;
+  try {
+    if (pv.server) r = await call('staff_import_roster_v2', { p: { ...impArgs(x, pv.sent), clientRequestId: x.reqId } }, { optional: true });
+    if (!r || r.missing) {
+      if (x.ch) { toast(IMP_MSG.NO_CH, true); return done(); }
+      if (x.rows.some((q) => q.parseError)) return done();
+      old = true; r = await call('staff_import_roster', { p_cohort_id: x.cohort, p_rows: x.rows.map(({ parseError, ...q }) => q), p_client_request_id: `roster-${Date.now()}` });
+    }
+  } catch (e) { done(); throw e; }
+  if (!r.ok || x.ver !== ver) return done();
+  x.result = old ? r : impMerge(x, pv, r); x.rows = []; x.pv = null; x.name = ''; x.reqId = ''; x.busy = '';
+  await loadBase(); viewImport(); toast('匯入完成');
 };
+// 29o 回的 row 是「送出那份陣列」的序號：換回檔案裡的列號；前端讀不懂同意欄、沒送出的列補成失敗一列
+function impMerge(x, pv, r) {
+  const fileNo = []; x.rows.forEach((q, i) => { if (!q.parseError) fileNo.push(i + 1); });
+  const rows = (r.rows || []).map((q) => ({ ...q, row: fileNo[q.row - 1] || q.row }));
+  let skipped = 0; x.rows.forEach((q, i) => { if (q.parseError) { skipped++; rows.push({ row: i + 1, email: q.email || '', nickname: q.nickname || '', status: 'failed', error: q.parseError, hasLogin: false }); } });
+  return { ...r, rows: rows.sort((a, b) => a.row - b.row), failed: (r.failed || 0) + skipped, _ch: x.ch };
+}
 // ── 建帳號（呼叫 nopq-admin；只顯示 authUserId，不顯示密碼）──
 // 2026-11-25 A7：通路清單（29b staff_list_channels）。直接讀、不跳錯：讀不到（舊後端）就不顯示通路欄與「學生方案」卡，畫面照舊
 async function loadChannels() {
@@ -433,13 +622,39 @@ ACT.saveAge = async (el) => {
   a.msg = `已記錄：${$('ag-student').selectedOptions[0].textContent} → ${{ adult: '成年', minor: '未成年', unknown: '未確認' }[r.ageStatus]}`; viewAge(); toast('年齡已儲存');
 };
 // ── 指派老師 ──
+// 後端 staff_list_cases 只回 teacherName、不回 teacherId：有 teacherId 就用代號比對，沒有才用名字比對（同名取清單第一位）。
+function assignCurrentId(c, teachers) {
+  if (c.teacherId) return String(c.teacherId);
+  if (c.teacherName == null || c.teacherName === '') return '';
+  const m = (teachers || []).find((t) => t.name === c.teacherName);
+  return m ? String(m.id) : '';
+}
+// 純函式：這一次按〔指派〕是什麼動作。回 { action: same|assign|cancel|change, ask: 要先問的句子或 null, msg: 提示 }
+function assignDecision(c, selId, teachers) {
+  const list = teachers || [], curId = assignCurrentId(c, list), sel = selId == null ? '' : String(selId), hasCur = Boolean(c.teacherId || c.teacherName);
+  const named = (id) => { const m = list.find((t) => String(t.id) === id); return m ? m.name : ''; };
+  const curName = c.teacherName || named(curId);
+  if (hasCur ? (curId !== '' && sel === curId) : sel === '') return { action: 'same', ask: null, msg: '沒有變。' };
+  if (hasCur === false) return { action: 'assign', ask: null, msg: '' };
+  if (sel === '') return { action: 'cancel', ask: `要取消「${c.nickname}」的老師嗎？取消後，${curName} 立刻看不到這位學生。`, msg: '' };
+  return { action: 'change', ask: `要把「${c.nickname}」的老師從 ${curName} 換成 ${named(sel)} 嗎？換了之後，${curName} 立刻看不到這位學生。`, msg: '' };
+}
+function assignOptionsHtml(teachers, c) {
+  const cur = assignCurrentId(c, teachers);
+  return `<option value=""${cur === '' ? ' selected' : ''}>（不指派）</option>${(teachers || []).filter((t) => t.active || String(t.id) === cur || t.name === c.teacherName).map((t) => `<option value="${esc(t.id)}"${cur !== '' && String(t.id) === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}`;
+}
 function viewAssign() {
-  const opts = (cur) => `<option value="">（不指派）</option>${(S.teachers || []).filter((t) => t.active || t.name === cur).map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}`;
+  const opts = (c) => assignOptionsHtml(S.teachers, c);
   view(`<div class="card"><h2>指派老師</h2><p class="muted" style="margin:0 0 6px">老師只看得到指派給他的學生。換老師後，原老師立刻看不到這位學生。</p>${(S.cases || []).map((c) => `<div class="rrow"><div><b>${esc(c.nickname)}</b><div class="muted small">${esc(c.cohortName || '')}｜${esc(TRACK[c.track] || c.track)}</div></div>
-    <div>現在：${esc(c.teacherName || '（未指派）')}</div><div class="row"><select id="as-${esc(c.caseId)}" style="flex:1;min-width:140px">${opts(c.teacherName)}</select><button class="btn sm" data-act="assignTeacher" data-id="${esc(c.caseId)}">指派</button></div></div>`).join('') || '<p class="muted">沒有案件。</p>'}</div>`);
+    <div>現在：${esc(c.teacherName || '（未指派）')}</div><div class="row"><select id="as-${esc(c.caseId)}" style="flex:1;min-width:140px">${opts(c)}</select><button class="btn sm" data-act="assignTeacher" data-id="${esc(c.caseId)}">指派</button></div></div>`).join('') || '<p class="muted">沒有案件。</p>'}</div>`);
 }
 ACT.assignTeacher = async (el) => {
-  const v = $('as-' + el.dataset.id).value; el.disabled = true; const r = await call('staff_update_case', { p_case_id: el.dataset.id, p: { teacherId: v } }); el.disabled = false; if (!r.ok) return;
+  const c = (S.cases || []).find((x) => x.caseId === el.dataset.id), sel = $('as-' + el.dataset.id), v = sel.value;
+  if (c === undefined) return;
+  const d = assignDecision(c, v, S.teachers);
+  if (d.action === 'same') { toast(d.msg); return; }
+  if (d.ask && window.confirm(d.ask) === false) { sel.value = assignCurrentId(c, S.teachers); return; }
+  el.disabled = true; const r = await call('staff_update_case', { p_case_id: el.dataset.id, p: { teacherId: v } }); el.disabled = false; if (!r.ok) return;
   await loadBase(); viewAssign(); toast(v ? '已指派' : '已取消指派');
 };
 // ── 訂單與額度（28n：開訂單＝待收款 → 收到轉帳或現金後按「已收款」→ 額度才出現；未成年或年齡未確認要記付款的家長）──
@@ -520,17 +735,18 @@ function renderOrders() {
 }
 // ── 11-13 一對一的兩個規則（28p_booking.sql；設計稿第十四章第 21 條，等 owner 與法務）：空白＝不限制，學生的預約頁照這裡顯示，畫面不寫死期限 ──
 const BS_KEYS = [['tutor.packValidDays', '一對一時數的有效天數', '天', '從付款確認那天起算；只影響之後買的，已經買的不變。'], ['tutor.studentChangeHoursBefore', '學生自己改期或取消，要在上課前幾小時', '小時', '這個時間之後，學生要找老師改；老師隨時可以取消。'],
-  ['order.pendingDays', '待付款的訂單幾天沒付款，算逾時', '天', '只影響設定之後、學生自己下的單；已經開的單不變。過了期限只標「已逾時」，後台仍然收得到款。']];   // 2026-11-25 第 ② 步：多一列待付款期限（29m 的 order.pendingDays）；單位、上下限讀後端回的 spec
+  ['order.pendingDays', '待付款的訂單幾天沒付款，算逾時', '天', '只影響設定之後、學生自己下的單；已經開的單不變。過了期限只標「已逾時」，後台仍然收得到款。空白就是 7 天。', '7 天'],   // 2026-11-25 第 ② 步：多一列待付款期限（29m 的 order.pendingDays）；單位、上下限讀後端回的 spec
+  ['auth.activationDays', '開通碼有效幾天', '天', '學生要在這幾天內用開通連結開通；只影響之後產的碼。空白就是 7 天。', '7 天']];   // 2026-11-28 開通碼：第 5 格＝空白時顯示的字（沒有第 5 格的鍵照舊顯示「不限制」）
 // 2026-11-25 第 ② 步：後端回了 spec 就只畫 spec 有的鍵（舊後端沒有 spec、沒有 order.pendingDays 時，新的這一列不畫，原本兩列照舊）
-const bsHas = (s, k) => (s.spec ? !!s.spec[k] : !/^order\./.test(k));
+const bsHas = (s, k) => (s.spec ? !!s.spec[k] : !/^(order|auth)\./.test(k));
 function bsHtml() {
   const s = S.ui.bs;
   if (!s) return '<h2>規則設定</h2><p class="muted small">讀取中…</p>';
   if (s.off) return '<h2>規則設定</h2><p class="muted small">一對一的規則現在還不能設定，功能開放後再回來設。</p>';
-  return `<h2>規則設定</h2><p class="muted small" style="margin:0 0 6px">留空白就是不限制。要限制就填數字再按「存」，改過的會留紀錄。</p>
-    ${BS_KEYS.filter(([k]) => bsHas(s, k)).map(([k, t, u0, h]) => { const sp = (s.spec && s.spec[k]) || {}, u = sp.unit || u0; return `<div class="orow p3" data-bs="${k}"><div>${esc(t)}<div class="muted small">${esc(h)}</div><div class="small">現在：<b>${s.v[k] == null ? '不限制' : `${s.v[k]} ${u}`}</b></div></div>
-      <div><label class="f" for="bs-${k.replace('.', '-')}" style="margin:0">${u}（空白＝不限制）</label><input type="number" min="${sp.min == null ? 0 : sp.min}"${sp.max == null ? '' : ` max="${sp.max}"`} step="1" id="bs-${k.replace('.', '-')}" value="${s.v[k] == null ? '' : s.v[k]}"></div>
-      <div><button class="btn sm ghost" data-act="bsSave" data-k="${k}">存</button></div></div>`; }).join('')}`;
+  return `<h2>規則設定</h2><p class="muted small" style="margin:0 0 6px">每一格留空白代表什麼，寫在那一格上面。填數字再按「儲存」，改過的會留紀錄。</p>
+    ${BS_KEYS.filter(([k]) => bsHas(s, k)).map(([k, t, u0, h, nb]) => { const sp = (s.spec && s.spec[k]) || {}, u = sp.unit || u0; return `<div class="orow p3" data-bs="${k}"><div>${esc(t)}<div class="muted small">${esc(h)}</div><div class="small">現在：<b>${s.v[k] == null ? (nb || '不限制') : `${s.v[k]} ${u}`}</b></div></div>
+      <div><label class="f" for="bs-${k.replace('.', '-')}" style="margin:0">${u}（空白＝${nb || '不限制'}）</label><input type="number" min="${sp.min == null ? 0 : sp.min}"${sp.max == null ? '' : ` max="${sp.max}"`} step="1" id="bs-${k.replace('.', '-')}" value="${s.v[k] == null ? '' : s.v[k]}"></div>
+      <div><button class="btn sm ghost" data-act="bsSave" data-k="${k}">儲存</button></div></div>`; }).join('')}`;
 }
 async function bsLoad() {
   try { const r = await call('staff_get_biz_settings', {}, { quiet: true }); S.ui.bs = r.ok ? { v: r.settings, spec: r.spec || null } : { off: true }; } catch (e) { S.ui.bs = { off: true }; }
@@ -538,12 +754,14 @@ async function bsLoad() {
 }
 ACT.bsSave = async (el) => {
   const k = el.dataset.k, inp = $('bs-' + k.replace('.', '-')), raw = inp ? inp.value.trim() : '';
-  if (raw !== '' && !/^\d+$/.test(raw)) return toast('只能填整數，或留空白（不限制）。', true);
+  if (raw !== '' && !/^\d+$/.test(raw)) return toast('只能填整數，或留空白。', true);
   el.disabled = true; const r = await call('staff_set_biz_setting', { p: { key: k, value: raw === '' ? null : Number(raw) } }, { quiet: true }); el.disabled = false;
   // 驗證錯誤的字：上下限讀後端的 spec（不寫死）；沒有 spec（舊後端）就用原本兩句
   const sp = S.ui.bs && S.ui.bs.spec && S.ui.bs.spec[k], range = sp ? `${sp.unit === '小時' ? '小時' : (k === 'tutor.packValidDays' ? '有效天數' : '天數')}要 ${sp.min}～${sp.max}，或留空白。` : (k === 'tutor.packValidDays' ? '有效天數要 1～3650，或留空白。' : '小時要 0～720，或留空白。');
-  if (!r.ok) return toast(r.error === 'VALIDATION' ? range : `沒有存成功（${r.error}）`, true);
-  toast(r.value == null ? '已改成不限制。' : '已存。'); await bsLoad();
+  if (!r.ok) console.warn('bsSave', k, r.error);   // 畫面字不帶錯誤碼；只記設定的鍵與後端錯誤碼，方便行政回報
+  if (!r.ok) return toast(r.error === 'VALIDATION' ? range : '沒有儲存成功', true);
+  const rule = BS_KEYS.find((x) => x[0] === k), blank = rule && rule[4];
+  toast(r.value == null ? (blank ? `已改成 ${blank}。` : '已改成不限制。') : '已儲存。'); await bsLoad();
 };
 async function odRefresh() {
   const o = S.ui.od, [l, q] = await Promise.all([call('staff_list_orders', { p: {} }), o.student ? call('staff_get_student_quota', { p_student_id: o.student }) : null]);
@@ -676,7 +894,11 @@ async function loadClassList() {
   } catch (e) { /* call() 已經提示過 */ } finally { r.busy = false; if ($('rg-class')) $('rg-class').innerHTML = rgListHtml(); }
 }
 ACT.rgReload = async () => { S.ui.rg.list = null; await loadClassList(); };
-const VIEW = { cases: viewCases, import: viewImport, account: viewAccount, consent: viewConsent, age: viewAge, assign: viewAssign, guide: viewGuide, orders: viewOrders };
+// 2026-11-28 開通碼頁：activate.js（狀態頁、警告條、改信箱、解除認領）與 activate_issue.js（產碼、下載、重產）在上面先載入，這裡把現成工具交給它們；載不進來只是這一頁打不開，不擋其他頁
+const ACT_CTX = { sb, S, ACT, IN, call, toast, view, esc, $, errText, ERRS, TRACK, VIEWS, supabaseUrl: SUPABASE_URL, supabaseKey: SUPABASE_ANON_KEY };
+try { window.NOPQ_ACTIVATE.init(ACT_CTX); window.NOPQ_ISSUE.init(ACT_CTX); } catch (e) { window.NOPQ_ACTIVATE = null; console.warn('activate', e.message); }
+const viewActivate = () => (window.NOPQ_ACTIVATE ? window.NOPQ_ACTIVATE.view() : view('<div class="card"><p class="muted" style="margin:0">這一頁載入失敗，請重新整理再試一次。</p></div>'));
+const VIEW = { cases: viewCases, import: viewImport, activate: viewActivate, account: viewAccount, consent: viewConsent, age: viewAge, assign: viewAssign, guide: viewGuide, orders: viewOrders };
 sb.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_OUT' && S.me) showLogin('已登出。'); });
 (async function boot() { const { data } = await sb.auth.getSession(); if (data && data.session) await enter(); else showLogin(''); })();
 </script>
