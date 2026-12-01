@@ -1,8 +1,21 @@
 'use strict';   // 原本整支主程式包在一個函式裡並開嚴格模式；拆檔後每個檔各自開
 // ── 寫：文件清單 ──
 // 2026-11-24 A13 W12-05：AI 關（或沒有 AI 同意）時，N、O 照固定題一題接一題答完整篇（後端 28z noAiFlow＝fixed）；不再說「由老師出下一題」
-const OFF_HANDED_HINT = '整篇交給老師看了，老師看完會再問你。不用在畫面上等。';
-const OFF_FLOW_HINT = '照題目一題一題答，整篇答完就交給老師看，老師看完會再問你。不用在畫面上等。';
+const OFF_HANDED_HINT = '整篇交給老師了，老師看完會再問你。不用在畫面上等。';
+const OFF_FLOW_HINT = '照題目一題一題答，整篇答完就交給老師，老師看完會再問你。不用在畫面上等。';
+// 2026-11-28 人設實測第一批：送出那一排按鈕的字（單一來源，按鈕與「存好之後」那一行共用）、交出去前的確認句、頁頂提示收合
+const BTN_SELF_CHECK = '改好再給我看一次', BTN_SUBMIT_TEACHER = '交給老師';
+const submitConfirmText = (emptyN, btn) => `${btn}後這一篇會鎖住，等老師回了才能再改。` + (emptyN > 0 ? `還有 ${emptyN} 格是空的，確定要${btn}？` : `確定要${btn}？`);   // 2026-11-28 第二輪：btn＝這一頁實際那一顆送出鈕的字（見 askSubmit）
+const savedNoteText = (btn, isMiddle) => '這一篇只有你看得到，老師還沒收到。' + (isMiddle ? `都寫好後按「${btn}」，再交給老師。` : `按「${btn}」，老師才會收到。`);
+// 2026-11-28 用詞表 v0.1 A 組：一篇稿寫好要按的那一顆送出鈕的字（單一來源：按鈕本身、存好之後那一行、頁頭提示〔含被退回那一句〕、首頁下一步都從這裡取）。
+//   P、Q、X（整段稿，pqCard）＝〔交給老師〕；N、O（draftCard）系統整理關著（selfCheckIsHandoff() 回 true，線上現況）＝〔交給老師〕，開著維持〔改好再給我看一次〕；
+//   被退回（NG.isReturnedDraft）之後再交＝〔再交給老師〕（N、O 系統整理開著時仍是原本那一顆）
+const BTN_RESUBMIT = '再交給老師';
+const tmSubmitBtn = (d) => { const back = NG.isReturnedDraft(d); if ((d && d.docMode === 'free') || selfCheckIsHandoff()) return back ? BTN_RESUBMIT : BTN_SUBMIT_TEACHER; return BTN_SELF_CHECK; };
+function foldTopNotes(list) {   // 頁頂提示：兩段以上收進一個可展開的區塊，一段照原樣
+  const a = (list || []).filter(Boolean); if (a.length < 2) return a.join('');
+  return `<details id="top-notes" style="margin:8px 0"><summary><b>開始寫之前，有 ${a.length} 件事提醒你</b></summary>${a.join('')}</details>`;
+}
 // 2026-11-24 A13 W13（NOPQ 寫作改造前端包二：挑件、引述）：字見文案對照表第 11 節 W13-01～W13-32；挑件頁的字照審閱稿 v0.2 第 77～84 句，O 的件數照 09 補充改成兩件（可以三件）
 const W13 = {
   pickTitle: '先挑{n}件事', pickLead: '從下面挑{n}件（可以{m}件），每一件會變成這一篇的一段。',
@@ -15,9 +28,9 @@ const W13 = {
   doneNote: '每一件會變成一段，標題先幫你帶好了。接著一段一段問你，每段三小格。', next: '下一步', count: '已挑 {n} 件', loading: '正在讀你放的件…',
   emptyInv: '你還沒放任何學習歷程。可以先寫，之後放進來再補引用。', goPut: '去放一件',
   panel: '我的學習歷程', cited: '這篇引用了', citedNone: '這一篇還沒引用任何一件。', items: '我放的件（{n}）', hereTag: '為這系勾的', citedAt: '這一篇引用在：{where}',
-  btnCite: '引用這一件', btnView: '看內容', btnHide: '收起內容', btnDrop: '拿掉', btnDropCite: '拿掉引用', claimLab: '我用它證明什麼（選填，100 字內）', btnClaim: '存這一句',
+  btnCite: '引用這一件', btnView: '看內容', btnHide: '收起內容', btnDrop: '拿掉', btnDropCite: '拿掉引用', claimLab: '我用它證明什麼（選填，100 字內）', btnClaim: '儲存',
   notHere: '這一件你沒有勾給這系，審查老師看不到原件。', goPick: '去勾', gone: '這一件已經收起來了。', whole: '整篇',
-  noFree: '每一段都已經有引用的件了。要換的話，先拿掉一條。', full: '這一格已經引用滿了。要換的話，先拿掉一條。', exists: '這一件已經引用過了。', added: '引用好了。', dropped: '拿掉了。', claimed: '存好了。',
+  noFree: '每一段都已經有引用的件了。要換的話，先拿掉一條。', full: '這一格已經引用滿了。要換的話，先拿掉一條。', exists: '這一件已經引用過了。', added: '引用好了。', dropped: '拿掉了。', claimed: '已儲存。',
   loadFail: '我的學習歷程暫時讀不到，重新整理再看。', textFail: '這一件的內容現在讀不到。',
   abTitle: '能力對照表', abNote: '這張表由系統照每個檔案段的能力標籤排出，只看、不用填。要改，回到那一段改能力標籤。', abEmpty: '還沒選能力標籤，選好之後會排在這裡。', abCorner: '哪一件',
   deptNo: '這一件還沒在任何一篇裡提到。',
@@ -38,15 +51,39 @@ const W14 = {
   doneGrid: '改成分格寫了。', doneFree: '改成整段寫了。', doneSplit: '這一格改成這一系自己寫了。',
 };
 const w14 = (k, o) => NG.fill(W14[k], o);
+// 2026-11-28 人設實測第一批第 15 條：P、Q 每一格格名下面一行灰色提示。字照教育長原文；用格的代號（後端規格 P.c1～P.c6、Q.c1～Q.c4）對，要改字只改這一張表。
+//   表裡的 '格名' 只是給人對照用，程式不拿它比對；表裡沒有的代號（含 N、O 的格）不顯示提示。
+const PQ_HINT = {
+  'P.c1': '想一個你第一次覺得「這個有意思」的時刻，寫那一天發生什麼。',   // 我怎麼開始喜歡這個領域
+  'P.c2': '挑一兩件你真的動手做過的事（課、社團、比賽、自己讀的書），寫你做了什麼、學到什麼。',   // 我為它做過的事
+  'P.c3': '打開這個系的課程或特色，挑一門課或一個方向，寫它跟你想學的哪裡對得上。',   // 這個系有我要的東西
+  'P.c4': '寫一件進去後第一年想先做的事就好，具體到課名或活動。',   // 進去以後我要怎麼學
+  'P.c5': '寫這所學校有、別處比較少的一樣東西（老師、資源、地點、學程），不用拿別校來比。',   // 為什麼選這所學校
+  'P.c6': '把前面幾格串起來：你喜歡的、你做過的、這個系給的，用兩三句說成一個理由。',   // 為什麼選這個系
+  'Q.c1': '寫一兩個你知道自己還不夠的地方，打算怎麼補。',   // 開學前我要先補的
+  'Q.c2': '從這個系的必修課挑一兩門，寫你為什麼覺得它重要。',   // 大一大二要打好的底
+  'Q.c3': '寫一個你想深入的方向，可以是專題、實習、交換或研究。',   // 大三大四想做的事
+  'Q.c4': '寫一個方向就好（工作、讀研究所、創業），不用很確定。',   // 畢業後我想去哪裡
+};
+// 2026-11-28 學校指引區最上面一行「這一篇要寫的是：…」。四句出自楊老師講義「寫什麼」那一欄（講義第 131～134 行），一字不改；用稿件的類型代號（nopqType，同 isNO／isPQ 的判斷）對，只有這四類放，X 與其他類型不放。
+//   這是說明不是提示學生動手，所以不管稿子能不能改都顯示。要改字只改這張表。
+const KIND_LINE_HEAD = '這一篇要寫的是：';
+const KIND_LINE = {
+  N_diverseSummary: '把分散的多元表現，串成一條主軸',   // N 多元表現綜整心得
+  O_reflection: '用歷程與數據，證明特質與能力',   // O 高中學習歷程反思
+  P_motivation: '為什麼是這個系（選系也選校）',   // P 就讀動機
+  Q_futurePlan: '怎麼用學系資源達成目標',   // Q 未來學習計畫與生涯規劃
+};
+const docKindLine = (d) => (d && typeof d.nopqType === 'string' && Object.prototype.hasOwnProperty.call(KIND_LINE, d.nopqType) ? `<p class="small kindline" style="margin:0 0 6px">${esc(KIND_LINE_HEAD + KIND_LINE[d.nopqType])}</p>` : '');
 // 2026-11-24 A13 W15（NOPQ 寫作改造前端包四：六系差異旁欄、檢查提示、圖位）：字見文案對照表第 13 節 W15-01～W15-10；R1～R10 的句子由後端 my_doc_check 帶來（審閱稿 v0.2 第 86～95 句），這裡不寫死
 const W15 = {
-  chkTop: '下面有{n}條還沒過。一條一條改，改完再按一次〔檢查〕。', btnCheck: '檢查', chkOk: '檢查過了，沒有還沒過的地方。', chkHow: '點一條，會跳到要改的那一格。',
-  photoLab: '這段放圖', photoNote: '全篇最多三張。這裡只記這一段放不放，不用上傳圖檔。', photoFail: '這一段放不放圖沒有存成功，再按一次。',
+  chkTop: '下面有{n}條還沒過。一條一條改，改完再按一次〔送出前檢查〕。', btnCheck: '送出前檢查', chkOk: '檢查過了，沒有還沒過的地方。', chkHow: '點一條，會跳到要改的那一格。',
+  photoLab: '這段放圖', photoNote: '全篇最多三張。這裡只記這一段放不放，不用上傳圖檔。', photoFail: '這一段放不放圖沒有儲存成功，再按一次。',
   dChecking: '{dept}：這一系的要求還在核對，寫之前先看官方原文。', dCheckingN: '這 {n} 系的要求還在核對', dCheckingOne: '{dept}的要求還在核對', dNone: '這幾個志願系對這一篇的要求還在整理。',
 };
 const w15 = (k, o) => NG.fill(W15[k], o);
 // 2026-11-24 A13 W23（NOPQ 寫作改造前端包五：句型與檢核句）：字見文案對照表第 14 節 W23-01～W23-05；句型與檢核句本體來自規格（後端 29c 版本 4：questions[].patterns／patternMode／checkLine，審閱稿 v0.2），這裡不寫死
-const W23 = { patBtn: '看句型', patHide: '收起句型', patTitle: '句型：挑一種開頭，把＿＿填上', patNote: '寫完請改成自己的話。', selfChk: '自己檢查一下', selfChkOf: '自己檢查一下｜{label}', selfChkNote: '這只是提醒，不影響交出。' };
+const W23 = { patBtn: '看句型', patHide: '收起句型', patTitle: '句型：挑一種開頭，把＿＿填上', patNote: '寫完請改成自己的話。', selfChk: '對照一下', selfChkOf: '對照一下｜{label}', selfChkNote: '這只是提醒，不影響交出。' };
 function qOf(secKey, fieldKey) {   // 這一格（段＋小格）在規格裡的整題；整段題（沒有小格）取 text 或第一題
   const s = (((gridSpec() || {}).sections) || []).find((x) => x.key === secKey), qs = (s && s.questions) || [];
   return (fieldKey && fieldKey !== 'text' ? qs.find((q) => q.key === fieldKey) : qs.find((q) => q.key === 'text') || qs[0]) || null;
@@ -85,27 +122,31 @@ const isNO = (d) => !!d && (d.nopqType === 'N_diverseSummary' || d.nopqType === 
 // 2026-11-24 A13 W12-08：AI 關（或沒有同意）時，「待出作業」＝整篇已交給老師，不是系統在準備下一題
 const aiIsOff = () => S.aiOn === false || !(((S.home || {}).consent || {}).ai);
 const SYS_STATES = ['assignment_pending', 'feedback_pending', 'self_check_pending'];
-function stepOf(state, dflt) {   // 回 [狀態字, 按鈕字, 小字]；系統整理功能關著（aiIsOff）時三種「整理中」改寫「等老師」
-  if (state && !NG.STEP[state] && !SYS_STATES.includes(state)) return dflt || ['', '進入', ''];
-  return NG.stepFor(state, !aiIsOff());
+function stepOf(doc, dflt) {   // 回 [狀態字, 按鈕字, 小字]；系統整理功能關著（aiIsOff）時三種「整理中」改寫「等老師」
+  const state = doc && typeof doc === 'object' ? doc.state : doc;
+  if (state && !NG.STATE_TEXT[state]) return dflt || [(doc && typeof doc === 'object' && doc.stateLabel) || '', '進入', ''];   // 2026-11-28 用詞表 C 組：狀態表（NG.STATE_TEXT）對照不到的狀態，顯示後端給的字
+  return NG.stepFor(state, !aiIsOff(), doc && typeof doc === 'object' ? doc : null);
 }
 async function viewWrite() {
   setTab('write'); view(loading); const my = S.rt;
   const [h, w] = await Promise.all([call('me_home'), call('my_wishlist', {}, { quiet: true }).catch(() => null)]); if (!h.ok || my !== S.rt) return; S.home = h;
   const j = h.journey || {}, step = j.step || 2, docs = h.docs || [], early = step >= 2 && step < 6 ? STEP_CARD[step] : null;
+  const topNotes = foldTopNotes([   // 2026-11-28：頁頂的提醒（不含「同意書還沒登錄完成」那句擋路的）兩段以上收成一行
+    j.scan || !docs.some((x) => x.state === 'warmup' && (x.nopqType === 'N_diverseSummary' || x.nopqType === 'O_reflection')) ? '' : `<div class="hint">${esc(INV_GATE_TEXT)} <a class="btn sm" href="#/mine">去我的學習歷程</a></div>`,
+    early ? `<div class="hint">建議先做：${esc(early.t)} <a href="${esc(early.href)}">去看看</a>${j.scan ? '。N、O 現在就可以先寫。' : ''}</div>` : '',
+    aiStatementHint(w && w.ok ? w.items : [], !!h.consent.ai),
+    S.aiOn === false || !h.consent.ai ? `<div class="hint">${esc(OFF_FLOW_HINT)}</div>` : '']);
   view(`<div class="card"><div class="row spread"><h2 style="margin:0">撰寫NOPQ</h2><a class="btn ghost sm" href="#/deliver">我要交的（每個志願一張清單）</a></div>
-    ${j.scan || !docs.some((x) => x.state === 'warmup' && (x.nopqType === 'N_diverseSummary' || x.nopqType === 'O_reflection')) ? '' : `<div class="hint">${esc(INV_GATE_TEXT)} <a class="btn sm" href="#/mine">去我的學習歷程</a></div>`}
-    ${early ? `<div class="hint">前面還有一步沒走完：${esc(early.t)} <a href="${esc(early.href)}">去看看</a>${j.scan ? '。N、O 現在就可以先寫。' : ''}</div>` : ''}
-    ${aiStatementHint(w && w.ok ? w.items : [], !!h.consent.ai)}
+    ${topNotes}
     ${h.consent.general ? '' : '<div class="hint">同意書還沒登錄完成，暫時不能開始寫。請聯絡育才仕。</div>'}
-    ${S.aiOn === false || !h.consent.ai ? `<div class="hint">${esc(OFF_FLOW_HINT)}</div>` : ''}
-    ${docs.length ? docListHtml(docs, w && w.ok ? w.items || [] : [], j.wishlistSummary || {}, !(w && w.ok)) :'<p class="muted">老師還沒幫你開好要寫的稿子。</p>'}</div>`);
+    <p class="muted small" id="paste-note" style="margin:6px 0 0">已經在 Word 或別處寫好了？打開那一篇，直接整段貼進去就好。</p>
+    ${docs.length ? docListHtml(docs, w && w.ok ? w.items || [] : [], j.wishlistSummary || {}, !(w && w.ok)) :'<p class="muted">老師還沒幫你開好要寫的稿。</p>'}</div>`);
 }
 // 2026-11-12 換 116（owner 拍板 D7：提醒、不代填）：志願裡有系要交 AI 使用聲明時，在「寫」頁提醒；聲明是學生自己寫，系統不替他判斷
 function aiStatementHint(items, aiOn) {
   const need = (items || []).filter((it) => NG.needsAiStatement(it)); if (!need.length) return '';
   const names = need.map((it) => (it.schoolName || '') + ' ' + (it.name || '')).join('、');
-  return `<div class="hint"><b>你的志願裡有 ${need.length} 系要交「AI 使用聲明」</b>（${esc(names)}）。聲明要你自己寫${aiOn ? '。你在 NOPQ通用過追問、寫作建議，或請育才仕代擬的稿，聲明裡要照實寫' : ''}。怎麼交、檔案在哪下載，看<a href="#/need">「審查資料準備指引說明」</a>裡那幾系的說明。</div>`;
+  return `<div class="hint"><b>你的志願裡有 ${need.length} 系要交「AI 使用聲明」</b>（${esc(names)}）。聲明要你自己寫${aiOn ? '。你在 NOPQ通用過追問、寫作建議，或請育才仕代擬的稿，聲明裡要照實寫' : ''}。怎麼交、檔案在哪下載，看<a href="#/need">「審查資料準備指引」</a>裡那幾系的說明。</div>`;
 }
 // 2026-11-08 架構稿 W4：P、Q 每個志願系各一篇（整段稿）；已不在志願的系收在最下面，稿都還在
 const isPQ = (d) => d.nopqType === 'P_motivation' || d.nopqType === 'Q_futurePlan';   // 只有 P、Q：可以從別系複製
@@ -116,7 +157,7 @@ const isFree = (d) => isPQ(d) || isX(d);
 const PROMPT_FLAG = { changed: ['warn', '題目換了'], gone: ['', '今年沒有這一項'] };
 const flagPill = (d) => { const f = PROMPT_FLAG[d && d.promptFlag]; return f ? ` <span class="pill ${f[0]}">${esc(f[1])}</span>` : ''; };
 function docRow(d, short, note) {   // short：放在某一系那一組裡，標題只寫「P 就讀動機」（系名在組的標題）
-  const st = stepOf(d.state), later = d.state === 'warmup' && isPQ(d) && d.docMode !== 'free';   // 後端還沒放行 P、Q（沒套 28g）時維持「之後再寫」
+  const st = stepOf(d), later = d.state === 'warmup' && isPQ(d) && d.docMode !== 'free';   // 後端還沒放行 P、Q（沒套 28g）時維持「之後再寫」
   const sub = (() => { const n = later ? '' : st[2], r = d.round ? '第 ' + d.round + ' 輪' : ''; return n && r ? n + '（' + r + '）' : n || r; })(), free = isFree(d) && d.freeLen ? '已寫 ' + d.freeLen + ' 字' : '';   // 2026-11-25 第 1 批 N31-06、07
   return `<div class="doc-row"><div class="dmain"><div style="font-weight:700">${esc(short ? typeName(d) : docTitle(d))}${flagPill(d)}</div><div class="muted small">${esc(later ? '還沒開始' : st[0])}</div>${sub ? `<div class="muted small">${esc(sub)}</div>` : ''}${free ? `<div class="muted small">${esc(free)}</div>` : ''}${note ? '<div class="muted small pq-noreq">' + esc(note) + '</div>' : ''}</div>
     <button type="button" class="btn sm ${d.state === 'warmup' || d.state === 'interviewing' || d.state === 'draft_open' || d.state === 'submission_pending' ? '' : 'ghost'}" data-act="openDoc" data-id="${esc(d.caseDocId)}" data-state="${esc(d.state)}" ${later ? 'disabled' : ''}>${esc(st[1])}</button></div>`;
@@ -148,7 +189,7 @@ function docListHtml(docs, wish, ws, wishFail) {   // wishFail＝志願資料（
   const nNeed = wish && wish.length ? NG.fill(NG.WORDS.wishCount, { total: wish.length, parts: ['N', 'O'].map((k) => NG.fill(NG.WORDS.wishPart, { c: nCount(k), k })).join('、') }) : '一篇給所有志願系。';
   const onGroups = byKey(on).sort((a, b) => (a[0].wishRank || 99) - (b[0].wishRank || 99));
   return (no.length ? groupHtml('N、O（每一系共用）', esc(nNeed), no) : '')
-    + onGroups.map((g) => { const d = g[0], it = wishOf(d); return groupHtml(`${d.wishRank ? '第 ' + esc(d.wishRank) + ' 志願　' : ''}${esc(d.deptName || '（系名查不到）')}`, '', g, ' ' + (wishFail ? '<span class="pill warn">這一系的要求暫時讀不到，重新整理再看</span>' : reqPills(it)), wishFail ? null : noReqNote(it)); }).join('')
+    + onGroups.map((g) => { const d = g[0], it = wishOf(d); return groupHtml(`${d.wishRank ? '第 ' + esc(d.wishRank) + ' 志願　' : ''}${esc(d.deptName || '（系名查不到）')}`, typeof dlSlot === 'function' ? dlSlot(d.deptCode) : '', g, ' ' + (wishFail ? '<span class="pill warn">這一系的要求暫時讀不到，重新整理再看</span>' : reqPills(it)), wishFail ? null : noReqNote(it)); }).join('')
     + (off.length ? `<details style="margin-top:10px"><summary class="muted">已不在志願的系（${off.length} 篇，寫過的都還在）</summary>${byKey(off).map((g) => groupHtml(esc(g[0].deptName || '（系名查不到）'), '', g)).join('')}</details>` : '');
 }
 // ── 第 6、7、8 幕：老師帶你寫、老師改稿、定稿（文件頁）──
@@ -214,19 +255,48 @@ const HINTS = {
   interviewing: '',
   assignment_pending: '你說的收到了，正在準備下一個題目，出好會顯示在這裡。',   // AI 關時 headCard 換成 OFF_HANDED_HINT
   submission_pending: '題目出來了。把答案貼在下面的框，寫好就交出去。',
-  feedback_pending: '已交出，等回覆。出來前不用再做什麼。',
-  feedback_published: '回覆出來了，先看下面。接下來會再問一輪，或讓你開始寫第一版。',
+  feedback_pending: '已交出，等老師的話。出來前不用再做什麼。',
+  feedback_published: '老師的話出來了，先看下面。接下來會再問一輪，或讓你開始寫第一版。',
   draft_open: '輪到你寫稿了。每一欄寫完按「儲存」，都填好後按「改好再給我看一次」。',
-  self_check_pending: '正在整理你的稿，結果出來前稿件鎖定。',
-  review_pending: '已交給老師改，稿件鎖定，等老師的話。',
-  finalized: '這篇定稿了。稿件已鎖定。',
+  self_check_pending: '正在整理你的稿，結果出來前稿已鎖定。',
+  review_pending: '已交給老師，稿已鎖定，等老師的話。',
+  finalized: '這篇已定稿。稿已鎖定。',
 };
+const RETURNED_DRAFT_HINT = HINTS.draft_open.replace('輪到你寫稿了。每一欄寫完', '老師退回了這一篇。先看老師的話，每一欄改完').replace('都填好後', '都改好後');
 const PQ_HINTS = {
   draft_open: NG.WORDS.pqDraftOpen,   // 沒有對照點時 headCard 換成 NG.WORDS.pqDraftOpenNone（主線 11-17 驗收 P3）
-  review_pending: '已交給老師改，稿件鎖定，等老師的話。',
-  finalized: '這篇定稿了。稿件已鎖定。',
+  review_pending: '已交給老師，稿已鎖定，等老師的話。',
+  finalized: '這篇已定稿。稿已鎖定。',
 };
 const JOB_ERR = { CONSENT: '這一步由老師來做', QUOTA: '今天的次數用完了', STALE: '等太久沒有回應', TIMEOUT: '等太久沒有完成' };   // TIMEOUT：28w 排隊的總期限到了（設計 4.5）
+// 2026-11-28 準備時程接線（工單 prep-wire）：寫稿頁頁頭與「我要交的」每一篇那一行（prep_pure.js PREP.docLine 算、prep_view.js PV.docLineHtml 畫）。
+// 資料只用手上已經有的：me_home（S.home）與 deadline.js 記在記憶體的 my_schedule（DL.r，同一位使用者才用）；這裡不叫後端、也不叫 dlLoad。
+// my_schedule 正在讀（DL.p 還沒回來）先放空位，回來再填；讀不到、沒有 today、算不出來、kind 是 none：什麼都不放（不留空框、不顯示日子）。
+const PREP_DOC = new Map();   // 空位上的 caseDocId → 那一篇（資料回來填字時用）
+function prepDocText(doc) {
+  try {
+    if (typeof PREP === 'undefined' || typeof PV === 'undefined' || !doc || typeof DL !== 'object' || !DL || DL.uid !== (S.uid || '')) return '';
+    const r = DL.r; if (!r || typeof r !== 'object' || r.ok === false || !r.today) return '';
+    return PV.docLineHtml(PREP.docLine({ home: S.home, schedule: r, today: r.today }, doc)) || '';
+  } catch (e) { return ''; }
+}
+function prepDocSlot(doc) {
+  try {
+    if (typeof PREP === 'undefined' || typeof PV === 'undefined' || !doc || !doc.caseDocId) return '';
+    const html = prepDocText(doc); if (html) return html;
+    if (typeof DL !== 'object' || !DL || DL.uid !== (S.uid || '') || DL.r !== undefined || !DL.p) return '';   // 沒有在讀：不放
+    PREP_DOC.set(String(doc.caseDocId), doc); DL.p.then(prepDocPaint, () => null);
+    return `<div data-prep-doc="${esc(doc.caseDocId)}"></div>`;
+  } catch (e) { return ''; }
+}
+function prepDocPaint() {   // my_schedule 回來：空位填字；沒有字就把空位拿掉
+  try { document.querySelectorAll('[data-prep-doc]').forEach((el) => { const html = prepDocText(PREP_DOC.get(el.getAttribute('data-prep-doc'))); if (html) el.innerHTML = html; else el.remove(); }); } catch (e) { /* 不影響畫面 */ }
+}
+function prepHeadDoc(d, home) {   // 寫稿頁：首頁那一筆為底，get_doc_state 有的鍵蓋上去（狀態、上次決定以這一頁讀到的為準）
+  const x = Object.assign({}, home || {});
+  ['caseDocId', 'nopqType', 'state', 'deptCode', 'inWishlist', 'lastReviewDecision'].forEach((k) => { if (d && d[k] !== undefined) x[k] = d[k]; });
+  return x;
+}
 function headCard() {
   const d = S.doc, home = ((S.home || {}).docs || []).find((x) => x.caseDocId === d.caseDocId), lj = d.lastJob, jobFail = lj && !d.pendingJobId && (lj.status === 'failed' || lj.status === 'rejected');
   const aiOff = d.aiSwitch === false || (lj && lj.error === 'AI_OFF');   // 28l：AI 總開關關著（或上一次因為沒開而停掉）
@@ -234,10 +304,12 @@ function headCard() {
   // 11-21：X 自己的快照裡有題目（對照欄還沒到也一樣）→ 不講「這系的題目先看官方原文」
   const ownQ = isX(d) && (d.prompts || []).some((p) => promptText(p));
   const handed = d.state === 'assignment_pending' && d.docMode !== 'free' && (d.aiEnabled === false || aiIsOff());   // 2026-11-24 W12-08：整篇答完交給老師
-  const hint = gone || pickMode() ? '' : handed ? OFF_HANDED_HINT : d.docMode === 'free' && d.state === 'draft_open' && !NG.focusHasPoints(S.focus) && !ownQ ? NG.WORDS.pqDraftOpenNone : (d.docMode === 'free' ? PQ_HINTS : HINTS)[d.state];
+  const hint0 = NG.isReturnedDraft(d) ? RETURNED_DRAFT_HINT : gone || pickMode() ? '' : handed ? OFF_HANDED_HINT : d.docMode === 'free' && d.state === 'draft_open' && !NG.focusHasPoints(S.focus) && !ownQ ? NG.WORDS.pqDraftOpenNone : (d.docMode === 'free' ? PQ_HINTS : HINTS)[d.state];
+  const hint = hint0 ? hint0.split('「' + BTN_SELF_CHECK + '」').join('「' + tmSubmitBtn(d) + '」').split('寫好就交出去').join(d.aiEnabled ? '寫好就交出去' : '寫好就' + BTN_SUBMIT_TEACHER) : hint0;   // 2026-11-28 用詞表 A 組：頁頭提示引用的鈕名＝這一頁實際畫出來的鈕（送出鈕 tmSubmitBtn；作業框照 aiEnabled，同 assignmentCard）
   return `<div class="card active"><a href="#/write" class="small back" style="text-decoration:none">回到「撰寫NOPQ」</a>
     <h2 style="margin-top:4px">${esc(home ? docTitle(home) : typeName(d) + (d.schoolName ? '｜' + d.schoolName + ' ' + (d.deptName || '') : ''))}</h2>
-    ${hint ? `<div class="hint" style="margin-top:0">${esc(hint)}</div>` : ''}
+    ${typeof dlSlot === 'function' ? dlSlot(isNO(d) ? '*' : (d.deptCode || (home && home.deptCode))) : ''}${prepDocSlot(prepHeadDoc(d, home))}
+    ${hint ? `<div class="hint" style="margin-top:0">${esc(hint)}${wlDeliverLink(d)}</div>` : ''}
     ${d.docMode === 'free' ? promptBanner(d) : ''}
     ${S.ui.waiting ? `<div class="hint" style="border-color:var(--accent)"><span class="spin"></span>${esc(S.ui.waiting)}</div>` : ''}
     ${jobFail && aiOff && d.docMode !== 'free' ? '<div class="hint">你交出去的回答和稿都已保留，老師看過會回你，不用在畫面上等。</div>'
@@ -310,29 +382,80 @@ function renderDoc() {
   { const hd = S.home && Array.isArray(S.home.docs) ? S.home.docs.find((x) => x.caseDocId === S.doc.caseDocId) : null; if (hd && S.doc.state && hd.state !== S.doc.state) hd.state = S.doc.state; }
   if (docComposing && $('view').contains(document.activeElement)) { docRedraw = true; return; }   // 選字中：選完再畫
   const y = window.scrollY, d = S.doc; let main;
-  if (d.docMode === 'free') { drawDoc(withFocus(headCard(), finalCard() + reviewCard() + pqCard() + versionsCard())); window.scrollTo(0, y); return; }   // P、Q：整段稿，不經問答
+  const rvTop = wlReviewTop(d), rvHead = rvTop ? reviewCard() : '';   // 2026-11-28 寫稿頁版面第 2 件：被退回時「老師的話」接在頁頭那張卡下面
+  if (d.docMode === 'free') { drawDoc(withFocus(headCard() + rvHead, finalCard() + (rvTop ? '' : reviewCard()) + pqCard() + versionsCard())); window.scrollTo(0, y); return; }   // P、Q：整段稿，不經問答
   if (d.state === 'warmup') main = warmupCard();
   else if (d.state === 'interviewing') main = teacherCard();
   else if (['assignment_pending', 'submission_pending', 'feedback_pending', 'feedback_published'].includes(d.state)) main = assignmentCard();
-  else main = reviewCard() + draftCard();
-  drawDoc(withFocus(headCard(), finalCard() + main + (d.state === 'interviewing' || d.state === 'warmup' ? '' : assignmentRest()) + abilityCard() + pointsCard() + chatCard() + historyCard() + versionsCard()));
+  else main = (rvTop ? '' : reviewCard()) + draftCard();
+  drawDoc(withFocus(headCard() + rvHead, finalCard() + main + (d.state === 'interviewing' || d.state === 'warmup' ? '' : assignmentRest()) + abilityCard() + pointsCard() + chatCard() + historyCard() + versionsCard()));
   window.scrollTo(0, y);
 }
 // ── 2026-11-13 改版建議第 32 條（USER 原話「要點進去後，要對照該科系的要點說明，特別去提醒學生要寫」「後面要自動批改的時候，這幾點要當作特別的說明」）──
 // 寫稿畫面把該系的要點放在稿子旁邊：寬螢幕右邊一欄（捲動時黏在畫面上），手機放在標題下面、稿子上面。資料＝28o my_doc_focus（nopq_review_focus），
 // 跟之後送 AI 批改的是同一份（DraftReview.focusPoints、AiJob.inputSnapshot.focusPoints；AI 現在沒開，只留位置）。
 function withFocus(head, rest) {
-  const fx = pickMode() ? '' : focusCard(), side = fx + citePanel();   // 2026-11-24 A13 W13：對照欄下面接「我的學習歷程」面板；挑件頁自己列志願系的要求，不再放對照欄
+  const fx = pickMode() ? '' : focusCard(), side = wlSide(fx, citePanel());   // 2026-11-24 A13 W13：對照欄下面接「我的學習歷程」面板；挑件頁自己列志願系的要求，不再放對照欄（2026-11-28 寫稿頁版面：手機寬時兩塊各收成一行，見 wlSide）
   document.body.classList.toggle('docwide', !!side);
   return side ? `${head}<div class="dwrap"><div class="dmainc">${rest}</div><aside class="dfocus" aria-label="這系要你寫到的要點">${side}</aside></div>` : head + rest;
 }
+// ══ 2026-11-28 寫稿頁版面（醜點與卡點清單第 2、7、17、19、23、24 列）：新的頂層名稱一律 wl／WL_ 開頭，交件前在學生頁每一支 js 搜過沒有人用 ══
+const WL_WORDS = {
+  foldOne: '對照：這個系要你寫到什麼（點開看）', foldMulti: '對照：你的志願系要你寫到什麼（點開看）', foldCite: '我的學習歷程：可以引用的幾件（點開看）',
+  saving: '儲存中…', saved: '已儲存（第 {n} 版）', savedNoN: '已儲存', sending: '送出中…', goDeliver: '看我要交的',
+};
+// 手機寬＝樣式檔 app.css 的斷點（寬螢幕是 min-width:900px，手機那一邊是 max-width:899px）；每次畫的時候才判斷，不記
+const wlNarrow = () => { try { return !!(window.matchMedia && window.matchMedia('(max-width: 899px)').matches); } catch (e) { return false; } };
+// 收合區塊要不要攤開：學生點過就照他點的（同一篇稿重畫時不彈回去；換一篇稿 S.ui 重來）；沒點過＝手機收起、桌機攤開
+const wlFoldOpen = (narrow, choice) => (typeof choice === 'boolean' ? choice : !narrow);
+document.addEventListener('toggle', (ev) => { const k = ev.target && ev.target.dataset && ev.target.dataset.wlFold; if (k && S.ui) (S.ui.wlFold = S.ui.wlFold || {})[k] = ev.target.open; }, true);
+// 把一張卡（最外層是一個 <div class="card …">）換成可以收合的 <details class="card …">，屬性（class、id）照留；lift＝要留在收合區外面、上方的那一行（從卡裡拿出來放在前面）。
+//   卡的樣子不是預期的那種（例如兩張卡並排、div 開合對不起來）就原樣攤開，不硬收。
+function wlFoldCard(html, key, sum, lift) {
+  const m = /^\s*<div\b([^>]*\bclass="card\b[^>]*)>([\s\S]*)<\/div>\s*$/.exec(html || ''); if (!m) return html || '';
+  { const re = /<div\b|<\/div>/g, s = html || ''; let k, dep = 0, end = -1;   // 從第一個 <div 數起，跟它成對的那個 </div> 必須是整段最後一個
+    while ((k = re.exec(s))) { dep += k[0] === '</div>' ? -1 : 1; if (dep === 0) { end = re.lastIndex; break; } }
+    if (end < 0 || s.slice(end).trim()) return s; }
+  let body = m[2], top = '';
+  if (lift && body.includes(lift)) { body = body.replace(lift, () => ''); top = lift; }
+  const open = wlFoldOpen(true, ((S.ui || {}).wlFold || {})[key]);
+  return `${top}<details${m[1]} data-wl-fold="${esc(key)}"${open ? ' open' : ''}><summary>${esc(sum)}</summary>${body}</details>`;
+}
+// 旁欄：桌機寬照原樣（對照＋我的學習歷程，攤開）；手機寬兩塊各收成一行，「這一篇要寫的是：…」那一行留在對照收合區外面、上方
+function wlSide(fx, cp) {
+  if (!wlNarrow()) return fx + cp;
+  const kl = S.doc ? docKindLine(S.doc) : '';
+  return (fx ? wlFoldCard(fx, 'focus', S.doc && isFree(S.doc) ? WL_WORDS.foldOne : WL_WORDS.foldMulti, kl) : '') + (cp ? wlFoldCard(cp, 'cite', WL_WORDS.foldCite, '') : '');
+}
+// 被老師退回的那一篇：「老師的話」放在頁頭那張卡正下方、對照與稿子之前（手機、桌機都是）；其他狀態位置不變
+const wlReviewTop = (d) => NG.isReturnedDraft(d);
+// 稿子右下那個小標籤：正在儲存 → 已儲存（第 n 版，留到再改字）→ 還沒儲存。回 [class, 字]；沒有在存、也沒存過的時候跟原本一字不差
+function wlTagOf(u, editable) {
+  const t = u && u.wlSave;
+  if (editable && t && t.k === 'saving') return ['pill', WL_WORDS.saving];
+  if (u && u.dirty && editable) return ['pill warn ', '還沒儲存'];
+  if (editable && t && t.k === 'saved' && t.vid === u.draftBase) return ['pill ok', t.n != null ? NG.fill(WL_WORDS.saved, { n: t.n }) : WL_WORDS.savedNoN];   // 存好之後又換了版本（老師改、設回某一版、換寫法）就不再掛著
+  return ['pill warn hidden', '還沒儲存'];
+}
+const wlTagHtml = (u, editable) => { const [c, t] = wlTagOf(u, editable); return `<span class="${c}" id="dirty">${esc(t)}</span>`; };
+function wlTagPaint() { const b = $('dirty'); if (!b || !S.ui) return; const [c, t] = wlTagOf(S.ui, true); b.className = c.trim(); b.textContent = t; }   // 畫面上有這個標籤＝這一篇現在可以改
+// 送出鈕：確認之後立刻變「送出中…」而且不能再按；沒送成功就換回原字（成功時整頁重畫，鈕本來就會換）
+function wlBusyOn(el) { if (!el || !el.dataset) return; if (el.dataset.wlText == null) el.dataset.wlText = el.textContent; el.textContent = WL_WORDS.sending; el.disabled = true; }
+function wlBusyOff(el) { if (!el || !el.dataset || el.dataset.wlText == null) return; el.textContent = el.dataset.wlText; delete el.dataset.wlText; }
+// 交出去之後頁頭那一句「已交給老師改，稿件鎖定，等老師的話。」旁邊，給一顆去「我要交的」的鈕
+const wlDeliverLink = (d) => (d && d.state === 'review_pending' ?` <a class="btn sm ghost" href="#/deliver">${esc(WL_WORDS.goDeliver)}</a>` : '');
+// 「我要交的」每一列的鈕字：照寫稿頁能不能改的判斷（稿子只有 draft_open 能改），已經交出去、在等系統或老師的那兩種與定稿寫「看」，其他照舊「去寫」（被退回＝draft_open，不動）
+//   self_check_pending 不算：系統整理關著時後端直接轉 review_pending，只有開著時才停在這裡；整理沒成功時學生還要自己按〔交給老師看〕，寫「看」會讓他以為交了
+//   被退回（NG.isReturnedDraft）寫「去改」，跟撰寫清單那一頁（NG.stepFor）一致
+const WL_LOCKED = ['review_pending', 'finalized'];
+const wlDlvBtn = (d) => stepOf(d)[1];   // 2026-11-28 用詞表 v0.1 B 組：跟撰寫清單（NG.stepFor）、首頁下一步同一個狀態同一個字（原：只有 review_pending、finalized 寫「看」，退回寫「去改」，其他一律「去寫」）
 // 2026-11-24 A13 W15：N、O 旁欄與挑件頁上半塊同一份（後端 my_doc_dept_diff）、同一套字；官方原文連結從對照欄資料（S.focus）照系碼找
 const diffHtml = (none) => NG.focusDiffHtml(S.diff, { t: { all: W13.reqAll, some: W13.reqSome, checking: W15.dChecking, checkingN: W15.dCheckingN, checkingOne: W15.dCheckingOne, none }, link: (code) => { const dp = ((S.focus || {}).depts || []).find((x) => String(x.deptCode) === String(code)); return dp ? dp.guideUrl || '' : ''; } });
 function focusCard() {
   if (S.doc && isNO(S.doc) && S.diff !== false) {   // N、O：兩區（都要的／某系多要的）；各系差異還沒讀到先不畫，讀到了再整欄一次出現
     const df = S.diff; if (!df || !Array.isArray(df.depts) || !df.depts.length) return '';
     const L = df.letter || (S.doc.nopqType === 'O_reflection' ? 'O' : 'N'), z = NG.diffZones(df), has = z.all.length || z.some.length;
-    return `<div class="card focus" id="diff-card"><h3>對照：你的志願系對 ${L} 的要求</h3><p class="muted small" style="margin:0 0 6px">${L} 一篇給所有志願系，寫的時候把下面各系要的都照顧到。</p>
+    return `<div class="card focus" id="diff-card"><h3>對照：你的志願系對 ${L} 的要求</h3>${docKindLine(S.doc)}<p class="muted small" style="margin:0 0 6px">${L} 一篇給所有志願系，寫的時候把下面各系要的都照顧到。</p>
       ${diffHtml(W15.dNone)}<p class="fnote">${esc(has ? NG.WORDS.focusNoteMulti : NG.WORDS.focusNoteNone)}</p></div>`;
   }
   const f = S.focus; if (!f || !Array.isArray(f.depts) || !f.depts.length) return '';
@@ -341,12 +464,12 @@ function focusCard() {
   const dept = (dp, full) => NG.focusDeptHtml(dp, L, full);
   if (single) {
     const dp = f.depts[0];
-    return `<div class="card focus"><h3>對照：${esc((dp.schoolName || '') + ' ' + (dp.name || ''))} 要你寫到</h3>${dept(dp, true)}
+    return `<div class="card focus"><h3>對照：${esc((dp.schoolName || '') + ' ' + (dp.name || ''))} 要你寫到</h3>${docKindLine(S.doc)}${dept(dp, true)}
       <p class="fnote">${esc(NG.focusHasPoints(f) ? NG.WORDS.focusNote : NG.WORDS.focusNoteNone)}</p></div>`;
   }
   // 11-21 主線裁示：最上面那句「這幾系去年學校指引的題目我們正在重新核對」只在有系「沒過檢查、又沒列出 116 題目」時講（列得出 116 題目的系不講 115 核對狀態）
   const rows = f.depts.map((dp) => dept(dp, false)).filter(Boolean), unc = f.depts.some((dp) => (NG.focusUncShown ? NG.focusUncShown(dp) : dp.checked !== true));
-  return `<div class="card focus"><h3>對照：你的志願系對 ${L} 的要求</h3><p class="muted small" style="margin:0 0 6px">${L} 一篇給所有志願系，寫的時候把下面各系要的都照顧到。</p>
+  return `<div class="card focus"><h3>對照：你的志願系對 ${L} 的要求</h3>${docKindLine(S.doc)}<p class="muted small" style="margin:0 0 6px">${L} 一篇給所有志願系，寫的時候把下面各系要的都照顧到。</p>
     ${unc ? `<p class="small" style="margin:0 0 6px">${esc(NG.WORDS.uncheckedMulti)}</p>` : ''}${rows.join('')}
     <p class="fnote">${esc(NG.focusHasPoints(f) ? NG.WORDS.focusNoteMulti : NG.WORDS.focusNoteNone)}</p></div>`;
 }
@@ -426,9 +549,9 @@ ACT.sendAnswer = async (el) => {
   if (!r.ok) { el.disabled = false; return; }
   S.ui.teacherAsks = !!r.teacherAsks; await refreshDoc();
   if (r.jobId) await runAi(r.jobId, '正在整理你寫的，通常幾秒鐘…');
-  else if (r.handedToTeacher) toast('整篇答完了，交給老師看了。老師看完會再問你。');   // 2026-11-24 W12-07：28z 回 handedToTeacher＝必填的都答完，這一篇已進待出作業
+  else if (r.handedToTeacher) toast('整篇答完了，交給老師了。老師看完會再問你。');   // 2026-11-24 W12-07：28z 回 handedToTeacher＝必填的都答完，這一篇已進待出作業
   else if (r.nextTurnId) { /* 下一題已經在畫面上（refreshDoc 取回），不另外說話 */ }
-  else if (r.teacherAsks) toast(r.quotaExceeded ? '今天的系統次數用完了，這題由老師來出。' : r.aiOff ? (fixedFlow() ? '你的回答已存好，老師看完會再問你。' : '這一步由老師來做，你的回答已存好。') : '這題由老師出，你的回答已存好。');
+  else if (r.teacherAsks) toast(r.quotaExceeded ? '今天的系統次數用完了，這題由老師來出。' : r.aiOff ? (fixedFlow() ? '你的回答已儲存，老師看完會再問你。' : '這一步由老師來做，你的回答已儲存。') : '這題由老師出，你的回答已儲存。');
 };
 ACT.stopInterview = async () => {
   S.ui.confirmStop = false; const r = await call('interview_stop', { p_case_doc_id: S.docId, p_state_version: S.doc.stateVersion }); if (!r.ok) return;
@@ -477,7 +600,7 @@ function assignmentCard() {
     ${canSubmit ? `<label class="f" for="asg-text">把答案貼在這裡（Word、PDF、文字檔可以用框下面的「用檔案帶入」）</label>
       <textarea id="asg-text" data-in="assignText" maxlength="5000" style="min-height:140px" ${d.pendingJobId ? 'disabled' : ''}>${esc(S.ui.assignText || '')}</textarea>
       <div class="row spread" style="margin-top:6px"><span class="muted small" id="asg-cnt">${nlen(S.ui.assignText)} 字</span><button class="btn" data-act="submitAssign" ${S.ui.waiting ? 'disabled' : ''}>${d.aiEnabled ? '交出去' : '交給老師'}</button></div>` : ''}
-    ${a.feedback ? feedbackHtml(a.feedback) : (sub ? '<div class="hint">已交出，等回覆。</div>' : '')}</details>`;
+    ${a.feedback ? feedbackHtml(a.feedback) : (sub ? '<div class="hint">已交出，等老師的話。</div>' : '')}</details>`;
 }
 IN.assignText = (el) => { S.ui.assignText = el.value; const c = $('asg-cnt'); if (c) c.textContent = nlen(el.value) + ' 字'; };
 ACT.submitAssign = async (el) => {
@@ -574,7 +697,7 @@ IN.pqc = (el) => {
   chkSoon();
 };
 IN.free = (el) => { S.ui.freeText = el.value; markDirty(); const t = $('tot-cnt'); if (t) t.textContent = totalText(); };
-function markDirty() { S.ui.dirty = true; const b = $('dirty'); if (b) b.classList.remove('hidden'); }
+function markDirty() { S.ui.dirty = true; if (S.ui.wlSave && S.ui.wlSave.k === 'saving') S.ui.wlSave.typed = true; wlTagPaint(); }   // 2026-11-28：標籤的字與樣子由 wlTagOf 決定（原本只拿掉 hidden）；存的途中又打字要記下來
 function draftCard() {
   const d = S.doc, u = S.ui; if (!d.grid) return '';
   const hasV = !!(d.draft && d.draft.currentVersion), editable = d.state === 'draft_open', sc = d.draft && d.draft.selfCheck;
@@ -588,9 +711,10 @@ function draftCard() {
     : `<div class="cell"><div class="ro">${esc(u.freeText || '') || '（沒有內容）'}</div></div>`;
   return `<details class="card ${editable ? 'active' : ''}" open><summary>你的稿${d.state === 'finalized' ? '　<span class="pill ok">定稿</span>' : ''}</summary>
     ${freeHtml}${cellsHtml}${editable && !free && vc.canAdd ? '<button class="btn ghost sm" data-act="addSeg">＋ 再加一段</button>' : ''}
-    <div class="row spread" style="margin-top:10px"><span class="muted small" id="tot-cnt">${esc(totalText())}</span><span class="pill warn ${u.dirty && editable ? '' : 'hidden'}" id="dirty">還沒儲存</span></div>
+    <div class="row spread" style="margin-top:10px"><span class="muted small" id="tot-cnt">${esc(totalText())}</span>${wlTagHtml(u, editable)}</div>
     ${editable ? chkHtml() : ''}
-    ${editable ? `<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="saveDraft">儲存</button><button class="btn ghost" data-act="chkRun">${esc(W15.btnCheck)}</button><button class="btn" data-act="selfCheck" ${u.waiting ? 'disabled' : ''}>改好再給我看一次</button></div>` : ''}
+    ${editable && u.savedHint ? `<div class="hint" id="save-hint" style="margin-top:10px">${esc(savedNoteText(tmSubmitBtn(d), !selfCheckIsHandoff()))}</div>` : ''}
+    ${editable ? `<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="saveDraft">儲存</button><button class="btn ghost" data-act="chkRun">${esc(W15.btnCheck)}</button><button class="btn" data-act="selfCheck" ${u.waiting ? 'disabled' : ''}>${esc(tmSubmitBtn(d))}</button></div>` : ''}
     ${sc && sc.status !== 'queued' && sc.status !== 'running' ? selfCheckHtml(sc, d) : ''}</details>`;
 }
 // ── P、Q 整段稿（W4）：題目取該系指引；沒有題目就請他先看官方分則，不自編通用題 ──
@@ -607,17 +731,18 @@ function pqCard() {
   const where = ((d.schoolName || '') + ' ' + (d.deptName || '')).trim() || '這系';
   return `<div class="card ${editable ? 'active' : ''}">
     ${d.inWishlist === false ? '<div class="hint" style="margin-top:0">這系已經不在你的志願裡，寫過的稿都還留著；選回來就會回到上面的清單。</div>' : ''}
-    ${S.focus ? `<h3 style="margin-top:0">${esc(where)}</h3><div class="muted small">題目和這系的要點在「對照」那一欄，邊寫邊對照。</div>` : `<h3 style="margin-top:0">${esc(where)} 要你回答</h3>
-    ${NG.pqGuideHtml(d, letter)}
+    ${S.focus ? `<h3 style="margin-top:0">${esc(where)}</h3><div class="muted small">題目和這系的要點在「對照」裡，邊寫邊對照。</div>` : `<h3 style="margin-top:0">${esc(where)} 要你回答</h3>
+    ${docKindLine(d)}${NG.pqGuideHtml(d, letter)}
     ${lims.length ? `<div class="muted small" style="margin-top:4px">篇幅：${esc(lims.join('；'))}</div>` : ''}`}
     ${x && S.focus && lims.length ? `<div class="muted small" style="margin-top:4px">篇幅：${esc(lims.join('；'))}（系統量不出頁數，交出去前自己排版確認）</div>` : ''}
     ${g && editable ? `<div class="row" style="margin:8px 0 0"><button type="button" class="btn sm ghost" data-act="pqMode" data-to="${gm ? 'free' : 'grid'}">${esc(gm ? W14.toFree : W14.toGrid)}</button></div>` : ''}
     ${g && editable && !gm ? `<div class="muted small" style="margin-top:4px">${esc(W14.freeNote)}</div>` : ''}
     ${gm ? pqCellsHtml(d, editable) : editable ? `<label class="f" for="free-text">你的${esc(what)}</label><textarea id="free-text" class="big" data-in="free" maxlength="${max}">${esc(u.freeText || '')}</textarea>`
       : `<div class="cell"><div class="ro">${esc(u.freeText || '') || '（沒有內容）'}</div></div>${gone && d.state !== 'finalized' ? `<div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="copyFull" ${(u.freeText || '').trim() ? '' : 'disabled'}>複製全文</button></div>` : ''}`}
-    <div class="row spread" style="margin-top:8px"><span class="muted small" id="tot-cnt">${esc(totalText())}</span><span class="pill warn ${u.dirty && editable ? '' : 'hidden'}" id="dirty">還沒儲存</span></div>
+    <div class="row spread" style="margin-top:8px"><span class="muted small" id="tot-cnt">${esc(totalText())}</span>${wlTagHtml(u, editable)}</div>
     ${editable && gm ? chkHtml() : ''}
-    ${editable ? `<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="saveDraft">儲存</button>${gm ? `<button class="btn ghost" data-act="chkRun">${esc(W15.btnCheck)}</button>` : ''}<button class="btn" data-act="pqSubmit">交給老師</button></div>` : ''}</div>`;   // 2026-11-24 W15：P、Q 分格寫也有〔檢查〕（照後端回什麼畫什麼）
+    ${editable && u.savedHint ? `<div class="hint" id="save-hint" style="margin-top:10px">${esc(savedNoteText(tmSubmitBtn(d), false))}</div>` : ''}
+    ${editable ? `<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="saveDraft">儲存</button>${gm ? `<button class="btn ghost" data-act="chkRun">${esc(W15.btnCheck)}</button>` : ''}<button class="btn" data-act="pqSubmit">${esc(tmSubmitBtn(d))}</button></div>` : ''}</div>`;   // 2026-11-24 W15：P、Q 分格寫也有〔檢查〕（照後端回什麼畫什麼）
 }
 // 2026-11-24 A13 W14：P、Q 分格畫面。格名、共用／每系各寫都來自後端 pqGrid.cells（key、label、scope、linked、text）
 function pqCellsHtml(d, editable) {
@@ -633,6 +758,7 @@ function pqCellsHtml(d, editable) {
     const val = u.pqCells && u.pqCells[c.key] != null ? u.pqCells[c.key] : c.text || '', shared = c.scope === 'shared', linked = shared && c.linked, here = cites.filter((x) => x.sectionKey === c.key);
     const tag = shared ? (linked ? W14.sharedTag : W14.splitTag) : W14.deptTag, sub = linked ? w14('sharedNote', { L }) : shared ? W14.splitNote : '';
     return `<div class="pqcell" data-cell="${esc(c.key)}"><div class="row spread" style="align-items:center"><label class="f pqlab" for="pqc-${esc(c.key)}">${esc(c.label)}</label><span class="pill ${linked ? 'warn' : ''}">${esc(tag)}</span></div>
+      ${editable && PQ_HINT[c.key] ? `<div class="muted small pqhint">${esc(PQ_HINT[c.key])}</div>` : ''}
       ${sub ? `<div class="muted small">${esc(sub)}</div>` : ''}
       ${editable ? `<div class="cell"><textarea id="pqc-${esc(c.key)}" data-in="pqc" data-key="${esc(c.key)}" maxlength="2000">${esc(val)}</textarea></div>` : `<div class="cell"><div class="ro" style="white-space:pre-wrap">${esc(val) || esc(W14.empty)}</div></div>`}
       ${here.length ? `<div class="small">${esc(w14('citeHere', { list: here.map((x) => x.title || '').filter(Boolean).join('、') }))}</div>` : ''}
@@ -641,15 +767,26 @@ function pqCellsHtml(d, editable) {
   }).join('');
   return `${editable ? `<div class="muted small" style="margin-top:4px">${esc(W14.gridNote)}</div>` : ''}${note}${cells}${!editable && gone && d.state !== 'finalized' ? `<div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="copyFull" ${whole ? '' : 'disabled'}>複製全文</button></div>` : ''}`;
 }
+function emptyCellCount() {   // 交出去前問一次用：現在畫面上還空著的文字格數（整段寫＝0）
+  const u = S.ui; if (!S.doc || !u) return 0;
+  if (isPQ(S.doc) || isX(S.doc)) { const g = pqG(S.doc); return g && pqGridOn(S.doc) ? g.cells.filter((c) => !String(u.pqCells && u.pqCells[c.key] != null ? u.pqCells[c.key] : c.text || '').trim()).length : 0; }
+  if (u.mode === 'free' || !u.draft || !gridSpec()) return 0;
+  return visibleCells().cells.filter((c) => c.kind === 'text' && c.req && !String(u.draft[c.key] == null ? '' : u.draft[c.key]).trim()).length;
+}
+const askSubmit = () => window.confirm(submitConfirmText(emptyCellCount(), S.doc && S.doc.state === 'self_check_pending' ? BTN_SUBMIT_TEACHER : tmSubmitBtn(S.doc)));   // 2026-11-28 第二輪：self_check_pending 時只有備援鈕〔交給老師〕會問；寫稿中問的是 pqSubmit／selfCheck 那一顆（tmSubmitBtn，被退回＝再交給老師）
+// 系統整理功能關著時（開關寫法同 aiIsOff；單篇的 aiSwitch 同 headCard），〔改好再給我看一次〕＝直接交給老師並鎖稿（後端回 manualCheck、狀態 self_check_pending 顯示「等老師」）
+const selfCheckIsHandoff = () => aiIsOff() || !!(S.doc && S.doc.aiSwitch === false);
 ACT.pqSubmit = async (el) => {
   el.disabled = true;
   try {
     if (S.ui.saving) await S.ui.saving.catch(() => null);
     if (!(pqGridOn(S.doc) ? pqPlain() : S.ui.freeText || '').trim()) { toast('先寫一點再交。', true); return; }
+    if (!askSubmit()) return;   // 2026-11-28：交出去會鎖稿，先問一次；取消就什麼都不做（按鈕在 finally 放回）
+    wlBusyOn(el);   // 2026-11-28 寫稿頁版面第 4 件：確認之後鈕變「送出中…」
     if (S.ui.dirty && !(await saveDraft())) return;
     const r = await call('submit_pq_draft', { p_case_doc_id: S.docId, p_state_version: S.doc.stateVersion });
-    if (r.ok) { await refreshDoc(); toast('交給老師了。'); }
-  } finally { el.disabled = false; }
+    if (r.ok) { S.ui.savedHint = false; await refreshDoc(); toast('交給老師了。'); }
+  } finally { el.disabled = false; wlBusyOff(el); }
 };
 // 換寫法前先把打到一半的字存起來（整段寫空白＝沒有東西可存，直接換）；換寫法不搬字，兩邊的字各自留著
 ACT.pqMode = async (el) => {
@@ -685,7 +822,7 @@ ACT.dlReview = async (el) => {
 function selfCheckHtml(sc, d) {
   const failed = sc.status === 'failed' || sc.status === 'rejected', iss = (sc.issues || []).map((i) => `<div class="issue">${i.sectionKey && i.sectionKey !== 'total' ? '【' + esc(cellLabel(i.sectionKey, i.fieldKey)) + '】' : ''}${esc(i.note || i.kind)}${i.quote ? `<br><q>${esc(i.quote)}</q>` : ''}</div>`).join('');
   return `<h3>最近一次的育才仕寫作建議　<span class="badge ai">依育才仕老師的批改標準由系統整理，老師還沒逐字看過</span></h3>
-    ${failed ? `<div class="issue">這次的寫作建議沒有整理出來，你的稿件內容都在。${d.state === 'self_check_pending' ? '可以直接交給老師看。' : ''}</div>${d.state === 'self_check_pending' ? '<button class="btn" data-act="sendReview">交給老師看</button>' : ''}`
+    ${failed ? `<div class="issue">這次的寫作建議沒有整理出來，你的稿都在。${d.state === 'self_check_pending' ? '可以直接交給老師。' : ''}</div>${d.state === 'self_check_pending' ? `<button class="btn" data-act="sendReview">${esc(BTN_SUBMIT_TEACHER)}</button>` : ''}`
       : `${iss || '<div class="pill ok">沒有發現需要補的地方</div>'}${(sc.strengths || []).length ? `<div class="muted small">做得不錯</div><ul class="plain">${sc.strengths.map((s) => `<li>${esc(itemText(s))}</li>`).join('')}</ul>` : ''}${sc.verdict ? `<div class="pill">${esc(VERDICT[sc.verdict] || sc.verdict)}</div>` : ''}`}`;
 }
 function collectDraft() {   // 要送出的稿：空白的文字欄不送；表格欄把「學期,科目,成績」每行轉成物件
@@ -710,18 +847,33 @@ async function saveDraft() {
     const cells = {}; pqG(S.doc).cells.forEach((c) => { if ((u.pqDirty || {})[c.key]) cells[c.key] = String((u.pqCells || {})[c.key] || ''); });
     r = await call('save_pq_cells', { p_case_doc_id: S.docId, p_cells: cells, p_base_version_id: u.draftBase || null });
     if (!r.ok) return false;
-    u.pqDirty = {};
+    // 2026-11-28 第三輪：只清掉「這一次送出、而且現在的字還跟送出時一樣」的格；存的途中又動過的格（字不一樣了）記號留著，pqSync 不會把它換回伺服器的字，下一次儲存也會送
+    const pd = (u.pqDirty = u.pqDirty || {}); Object.keys(cells).forEach((k) => { if (String((u.pqCells || {})[k] || '') === cells[k]) delete pd[k]; });
   } else if (u.mode === 'free') {
     if (!(u.freeText || '').trim()) { toast('整段稿不可以空白。', true); return false; }
     r = await call('save_draft_free', { p_case_doc_id: S.docId, p_free_text: u.freeText, p_section_map: keepNonText(), p_base_version_id: u.draftBase || null });
   } else r = await call('save_draft_grid', { p_case_doc_id: S.docId, p_text_by_section: collectDraft(), p_base_version_id: u.draftBase || null });
   if (!r.ok) return false;
-  u.draftBase = r.versionId; u.dirty = false; u.sqlIssues = null; await refreshDoc(); if (u.chk && u.chk.ran) chkRun(true);
+  u.savedVer = r.versionNumber;   // 2026-11-28 寫稿頁版面第 3 件：標籤「已儲存（第 n 版）」用（只記下來，存檔本身不動）
+  u.draftBase = r.versionId; u.dirty = false; u.sqlIssues = null; u.savedHint = true; await refreshDoc(); if (u.chk && u.chk.ran) chkRun(true);
   toast(r.unchanged ? '內容沒有變動。' : `已儲存（第 ${r.versionNumber} 版）`); return true;
 }
-ACT.saveDraft = async (el) => { el.disabled = true; try { S.ui.saving = saveDraft(); await S.ui.saving; } finally { S.ui.saving = null; el.disabled = false; } };   // saving：P、Q「交給老師」要等儲存跑完，避免版本號撞在一起
+ACT.saveDraft = async (el) => {   // saving：P、Q「交給老師」要等儲存跑完，避免版本號撞在一起
+  el.disabled = true; const u = S.ui; let ok = false; u.wlSave = { k: 'saving' }; wlTagPaint();   // 2026-11-28 寫稿頁版面第 3 件：按下去標籤立刻寫「正在儲存…」
+  try { S.ui.saving = saveDraft(); ok = await S.ui.saving; } finally {
+    S.ui.saving = null; el.disabled = false;
+    if (S.ui === u) {   // 存的途中換了一篇就不管了
+      const cv = S.doc && S.doc.draft && S.doc.draft.currentVersion, n = u.savedVer != null ? u.savedVer : cv && cv.id === u.draftBase ? cv.versionNumber : null;   // 內容沒變動時後端不一定回版號：用目前這一版的
+      const typed = !!(u.wlSave && u.wlSave.typed);   // 按下儲存到存完之間又打了字：那些字沒有存到 → 存完後仍是還沒儲存，dirty 放回 true（離開頁面照樣提醒）
+      if (ok && typed) u.dirty = true;
+      u.wlSave = ok && !typed ? { k: 'saved', n, vid: u.draftBase } : null; wlTagPaint();   // 存好＝已儲存（第 n 版）；沒存成功＝回到還沒儲存（錯誤處理照 saveDraft 原本的）
+    }
+  }
+};
 ACT.selfCheck = async (el) => {
+  if (selfCheckIsHandoff() && !askSubmit()) return;   // 2026-11-28：系統整理關著時這顆直接交老師並鎖稿，先問一次（取消＝什麼都不做，連存檔都不做）；開著時照舊
   el.disabled = true;
+  if (selfCheckIsHandoff()) wlBusyOn(el);   // 2026-11-28 寫稿頁版面第 4 件：只有直接交老師的那種變「送出中…」（系統整理開著時另有「正在整理」那一行）
   try {
     if (S.ui.dirty && !(await saveDraft())) return;
     if (await chkPause()) return;   // 2026-11-24 W15：這份字還沒看過檢查結果 → 先查一次；有提醒就停在清單（只提醒、不擋：不改字再按一次就照交）
@@ -730,11 +882,11 @@ ACT.selfCheck = async (el) => {
       if (r.error === 'VALIDATION' && Array.isArray(r.detail)) { S.ui.sqlIssues = r.detail; await chkRun(true); renderDoc(); chkShow(); toast(w15('chkTop', { n: chkItems().length }), true); } else toast(errText(r), true);   // 2026-11-24 W15：R0（審閱稿第 85 句）換掉原本那一句
       return;
     }
-    S.ui.sqlIssues = null; await refreshDoc();
+    S.ui.sqlIssues = null; if (r.manualCheck) S.ui.savedHint = false; await refreshDoc();
     if (r.jobId) await runAi(r.jobId, '正在整理你的稿，通常幾秒鐘…'); else if (r.manualCheck) toast(S.doc && S.doc.aiSwitch === false ? '已交給老師，這一步由老師來做。' : '已交給老師，這一步由老師來做。');
-  } finally { el.disabled = false; }
+  } finally { el.disabled = false; wlBusyOff(el); }
 };
-ACT.sendReview = async () => { const r = await call('submit_for_review', { p_case_doc_id: S.docId, p_state_version: S.doc.stateVersion }); if (r.ok) { await refreshDoc(); toast('已交給老師。'); } };
+ACT.sendReview = async (el) => { if (!askSubmit()) return; wlBusyOn(el); try { const r = await call('submit_for_review', { p_case_doc_id: S.docId, p_state_version: S.doc.stateVersion }); if (r.ok) { S.ui.savedHint = false; await refreshDoc(); toast('已交給老師。'); } } finally { if (el && el.dataset) { el.disabled = false; wlBusyOff(el); } } };   // 2026-11-28 寫稿頁版面第 4 件：確認後「送出中…」、沒成功換回原字（送出的函式與參數不動）
 const DECISION = { return: '退回修改', reopen: '重新問答', finalize: '定稿' }, AUTHOR = { student: '你', teacher: '老師', ai: '寫作建議' };
 function reviewCard() {
   const rv = S.doc.review; if (!rv || !(rv.decision || (rv.items || []).length || (rv.edits || []).length || rv.summary)) return '';
@@ -757,7 +909,7 @@ function verPlain(d, ver) {   // 一版的文字（比較用）：整段稿＝�
 async function verGet(id) {
   const vu = verUi(); if (vu.cache[id]) return vu.cache[id];
   let r; try { r = await call('get_draft_version', { p_case_doc_id: S.docId, p_version_id: id }, { quiet: true }); } catch (e) { r = null; }
-  if (!r || !r.ok) { toast(r && r.error === 'NOT_FOUND' ? '找不到這一版。' : '這一版現在還不能打開。需要看的話，請找育才仕。', true); return null; }
+  if (!r || !r.ok) { toast(r && r.error === 'NOT_FOUND' ? '找不到這一版。' : '這一版現在還不能打開。需要看的話，請聯絡育才仕。', true); return null; }
   return (vu.cache[id] = r.version);
 }
 const verName = (v) => `第 ${v.versionNumber} 版（${AUTHOR[v.authorType] || v.authorType}，${when(v.createdAt)}）`;
@@ -841,7 +993,7 @@ const COPY_NOTE = '複製出去再改的字，系統裡的定稿不會跟著變�
 function finalCard() {   // 定稿那一篇：複製全文＋看全文（D7 先給複製全文；Word 等雲端匯出）
   const d = S.doc; if (!d || d.state !== 'finalized') return '';
   const text = fullTextOf(d, d.draft && d.draft.currentVersion), open = !!S.ui.showFull, n = nlen(text);
-  return `<div class="card active"><h2 style="margin-top:0">確定版</h2><p style="margin:0 0 8px">這篇定稿了，全文 ${nlen(text)} 字。按「複製全文」貼到你的排版檔（PPT、Canva、Word）。</p>
+  return `<div class="card active"><h2 style="margin-top:0">確定版</h2><p style="margin:0 0 8px">這篇已定稿，全文 ${nlen(text)} 字。按「複製全文」貼到你的排版檔（PPT、Canva、Word）。</p>
     <div class="row"><button type="button" class="btn" data-act="copyFull" ${text ? '' : 'disabled'}>複製全文</button><button type="button" class="btn ghost" data-act="toggleFull">${open ? '收起全文' : '看全文'}</button><a class="btn ghost" href="#/deliver">我要交的</a></div>
     <div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="dlWord" ${text ? '' : 'disabled'}>下載 Word</button><span class="muted small" data-role="dl-count">${n} 字</span><button type="button" class="btn ghost" data-act="printDoc" ${text ? '' : 'disabled'}>列印／存成 PDF</button></div>
     ${expLineHint()}
@@ -883,10 +1035,10 @@ async function viewDeliver() {
   if (my !== S.rt) return;   // 等的時候已換頁就停
   const docOf = (type, code) => docs.find((d) => d.nopqType === type && (type === 'N_diverseSummary' || type === 'O_reflection' || d.deptCode === code));
   const row = (letter, d, req) => {
-    const st = d ? (stepOf(d.state, [d.state]))[0] : '還沒有這一篇', fin = d && d.state === 'finalized';
+    const st = d ? (stepOf(d, [d.stateLabel || d.state]))[0] : '還沒有這一篇', fin = d && d.state === 'finalized';
     return `<div class="doc-row"><div class="dmain"><b>${esc(DOC_SHORT[letter])}</b> <span class="pill ${req === 'cac' || req === 'cacOpt' ? 'main' : ''}">${esc(NG.WORDS[req === 'cacOpt' ? 'cac' : req] || '')}</span>${req === 'cacOpt' ? `<span class="pill">${esc(NG.WORDS.optShort)}</span>` : ''}
-      <div class="muted small">${fin ? '<span class="pill ok">定稿了</span>' : esc(st)}${d && d.freeLen ? '｜' + d.freeLen + ' 字' : ''}${d ? flagPill(d) : ''}</div></div>
-      ${d ? `<div class="row">${fin ? `<button type="button" class="btn sm" data-act="dlvCopy" data-id="${esc(d.caseDocId)}">複製全文</button>` : ''}<button type="button" class="btn sm ghost" data-act="openDoc" data-id="${esc(d.caseDocId)}" data-state="${esc(d.state)}">${fin ? '看' : '去寫'}</button></div>` : ''}</div>`;
+      <div class="muted small">${fin ? '<span class="pill ok">定稿</span>' : esc(st)}${d && d.freeLen ? '｜' + d.freeLen + ' 字' : ''}${d ? flagPill(d) : ''}</div>${d ? prepDocSlot(d) : ''}</div>
+      ${d ? `<div class="row">${fin ? `<button type="button" class="btn sm" data-act="dlvCopy" data-id="${esc(d.caseDocId)}">複製全文</button>` : ''}<button type="button" class="btn sm ghost" data-act="openDoc" data-id="${esc(d.caseDocId)}" data-state="${esc(d.state)}">${esc(wlDlvBtn(d))}</button></div>` : ''}</div>`;   // 2026-11-28 寫稿頁版面第 6 件：交出去、不能改的那幾種也寫「看」
   };
   const cards = items.map((it, i) => {
     const has = NG.hasGuide(it) || !!NG.gi116(it);   // 同「審查資料準備指引說明」頁（guide_pure.js 的 needOf）
@@ -898,11 +1050,12 @@ async function viewDeliver() {
     // 11-20 審查資料第二步（28t）：R 之後要寫的那幾篇現在可以在這裡寫——帶系碼與這一系已開的 X 稿，renderZones116 放「開始寫」或「繼續寫」
     const gi = NG.gi116 ? NG.gi116(it) : null, more = gi ? NG.renderZones116(gi, { skipNQ: true, desc: false, title: NG.WORDS.z116More, deptCode: it.deptCode, docs }) : '';
     return `<div class="card"><h2 style="margin-top:0">第 ${esc(it.rank)} 志願｜${esc(it.schoolName || '')} ${esc(it.name || '')}</h2>
+      ${typeof dlSlot === 'function' ? dlSlot(it.deptCode) : ''}
       <p style="margin:0 0 6px">${esc(NG.fill(NG.WORDS.dlvCount, { n: nAll, f: nFin }))}${nFin >= nAll && nAll ?`　<span class="pill ok">${esc(NG.WORDS.dlvAllDone)}</span>` : ''}${has ? '' : `<span class="muted small">${esc(NG.WORDS.nodata)}</span>`}</p>
       ${list.map((x) => row(x.L, x.d, x.req)).join('')}${more}<div class="dlv-pack" data-role="dlv-pack" data-dept="${esc(it.deptCode)}" style="margin-top:10px">${packSafe(it, packs[i])}</div>
       ${w.official ? `<div style="margin-top:6px"><a class="btn sm ghost" href="#/dept/${esc(it.deptCode)}">${esc(NG.WORDS.dlvDeptAll)}</a></div>` : ''}</div>`;   // 11-22 A4（規格 14.1）：多一行連到這一系那一頁；後端有第三步（官方項目表）才出現
   });
-  view(`<div class="card active"><h2>我要交的</h2><p style="margin:0">照你的志願，一系一張：每一系要交哪幾篇、哪幾篇定稿了。N、O 每一系用同一份；P、Q 每系各寫一篇。定稿的可以直接「複製全文」。</p>
+  view(`<div class="card active"><h2>我要交的</h2><p class="small" style="margin:0 0 6px">這是要交給學校的清單，不是交給老師。</p><p style="margin:0">照你的志願，一系一張：每一系要交哪幾篇、哪幾篇定稿了。N、O 每一系用同一份；P、Q 每系各寫一篇。定稿的可以直接「複製全文」。</p>
     <p class="muted small" style="margin:6px 0 0">${esc(COPY_NOTE)} 排版（PPT、Canva）之後才做。</p></div>
     <div id="deliver-checklist" class="hidden"></div>
     ${cards.join('') || '<div class="card muted">還沒有存志願。先到「落點分析」挑系、存成志願。</div>'}`);

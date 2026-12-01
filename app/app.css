@@ -9,7 +9,9 @@
   header.top .brand { font-weight:700; font-size:var(--fs-lg); color:var(--white); text-decoration:none; white-space:nowrap; flex:none; } header.top .who { font-size:var(--fs-sm); opacity:.9; display:flex; gap:8px; align-items:center; flex-wrap:nowrap; justify-content:flex-end; min-width:0; }   /* 2026-11-25 Hallmark N22：品牌與頂欄不折行 */
   header.top .who > #who { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } header.top .who .btn { white-space:nowrap; flex:none; }   /* 名字太長就截斷，〔登出〕不掉到第二行 */
   .doc-row:has(> select) { flex-wrap:wrap; } .doc-row:has(> select) > .dmain { flex:1 1 10em; min-width:0; overflow-wrap:anywhere; } .doc-row > select { flex:1 1 12em; width:auto; }   /* 2026-11-25 Hallmark N23：「還沒分類的」檔名不再被下拉選單擠成直排（mine.js:635）；窄的時候選單換到下一行 */
-  .doc-row > .btn, .drow > .btn { white-space:nowrap; flex:none; }   /* Hallmark N22：清單列右邊的鈕不折行（〔看過了〕wish.js:37、〔去挑〕mine.js:624）；左邊的字自己換行 */
+  .doc-row > .btn, .drow > .btn { white-space:nowrap; flex:none; }
+  .doc-row > .row { flex:none; flex-wrap:nowrap; } .doc-row > .row > .btn { white-space:nowrap; }   /* 2026-11-28 醜點清單 #25：我要交的那一列，鈕包在 .row 裡，〔去寫〕被擠成直排兩行 */
+  .doc-row:has(> .row > [data-act="openDoc"]) .dmain > .pill.main { background:transparent; color:var(--main); border-color:var(--main); }   /* #25：「116 簡章有列」改淺色描邊，不比〔去寫〕搶眼（只動我要交的列，老師頁、後台的 .pill.main 不動） */   /* Hallmark N22：清單列右邊的鈕不折行（〔看過了〕wish.js:37、〔去挑〕mine.js:624）；左邊的字自己換行 */
   main { max-width:640px; margin:0 auto; padding:12px 12px 0; }
   .card { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:14px; margin:0 0 12px; }
   .card h2 { font-size:var(--fs-lg); margin:0 0 8px; } .card h3 { font-size:var(--fs-base); margin:12px 0 6px; }
@@ -22,9 +24,10 @@
   .hint { background:var(--info-bg); border:1px solid var(--line); padding:8px 12px; border-radius:6px; margin-top:8px; font-size:var(--fs-base); }   /* 2026-11-25 Hallmark N20：說明框改淺底細框，粗左邊條只留給出錯（.state-error） */
   .teach { background:var(--cream); border:1px solid var(--cream-line); padding:10px 12px; border-radius:6px; margin:0 0 10px; font-size:var(--fs-base); }
   .teach p { margin:6px 0 0; }
-  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:84px; max-width:92vw; background:var(--text); color:var(--white); padding:10px 16px; border-radius:6px; font-size:var(--fs-sm); z-index:50; }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:84px; max-width:92vw; background:var(--text); color:var(--white); padding:10px 16px; border-radius:6px; font-size:var(--fs-sm); z-index:50; pointer-events:none; }   /* 2026-11-28 #27：提示條只是告知，不擋底下的按鈕 */
   .toast.bad { background:var(--bad); }
-  nav.tabs { position:fixed; left:0; right:0; bottom:0; background:var(--white); border-top:1px solid var(--line); display:flex; justify-content:space-around; padding:4px 0 calc(4px + env(safe-area-inset-bottom)); z-index:10; }
+  body:has(#tabs.hidden):not(:has(#cartbar)) .toast { bottom:calc(12px + env(safe-area-inset-bottom)); }   /* #27：稿頁沒有底部分頁列，提示條貼畫面最下緣＋安全區，不浮在〔儲存〕〔交給老師〕那排附近 */
+  nav.tabs { position:fixed; left:0; right:0; bottom:0; background:var(--white); border-top:1px solid var(--line); display:flex; justify-content:space-around; padding:4px 8px calc(4px + env(safe-area-inset-bottom)); z-index:10; }   /* 2026-11-28 #28：左右各留 8px */
   nav.tabs a { flex:1; text-align:center; padding:8px 2px; min-height:var(--tap); display:flex; align-items:center; justify-content:center; font-size:var(--fs-sm); color:var(--muted); text-decoration:none; min-width:0; } nav.tabs a.on { color:var(--main); font-weight:700; box-shadow:inset 0 2px 0 var(--main); }
   /* 2026-11-13 第 29 條：手機底部分頁列用短名，寬螢幕左欄用全名 */
   nav.tabs .tf { display:none; } nav.tabs .ts { display:inline; }
@@ -127,8 +130,8 @@
 .tablewrap { overflow-x:auto; } table.cmp { border-collapse:collapse; width:100%; font-size:var(--fs-sm); } table.cmp th, table.cmp td { border:1px solid var(--line); padding:4px 6px; text-align:left; vertical-align:top; }
 /* 2026-11-12 工單 M1 已選志願列（設計稿 nopq_biz_versions_design_v0.1.md §9.2；owner 11:28「已經選取的科系視窗應該要浮在最上層」）。
    手機：一行收合列貼在底部分頁列正上方（分頁列實測高 45px），點開是從底部升起的面板。誰蓋誰：蓋版視窗 60＞提示訊息 50＞面板 45＞半透明底 44＞收合列 12＞分頁列 10＞頁面 */
-.selline { position:fixed; left:0; right:0; bottom:calc(46px + env(safe-area-inset-bottom)); z-index:12; display:flex; align-items:center; justify-content:space-between; gap:8px;
-  min-height:48px; max-height:56px; padding:4px 14px; background:var(--white); border:0; border-top:2px solid var(--main); box-shadow:0 -2px 10px var(--shadow); font:inherit; color:var(--text); }
+.selline { position:fixed; left:0; right:0; bottom:calc(53px + env(safe-area-inset-bottom)); z-index:12; display:flex; align-items:center; justify-content:space-between; gap:8px;
+  min-height:44px; max-height:48px; padding:2px 12px; background:var(--white); border:0; border-top:2px solid var(--main); box-shadow:0 -2px 10px var(--shadow); font:inherit; color:var(--text); }
 button.selline { width:100%; cursor:pointer; text-align:left; }
 .selline.lv .btn { min-height:var(--tap); }
 .selline.bump { animation:selbump .6s ease-out; } @keyframes selbump { 0% { background:var(--yellow); } 100% { background:var(--white); } }
@@ -307,3 +310,128 @@ header.top .who .classlink { color:var(--white); white-space:nowrap; font-size:v
 .cls-row .cls-m { flex:1 1 150px; min-width:0; overflow-wrap:anywhere; }
 .cls-row .cls-t { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; }
 .cls-row .cls-b { flex:none; }
+/* 2026-11-28 合併表第 19 條：落點分析說明框「往下捲到底，就會出現勾選框」放大放亮（disclaimer.js 的邏輯不動） */
+#disc-more { font-size:var(--fs-base); font-weight:700; color:var(--main); margin-top:8px; }
+#disc-more::before { content:"↓ "; }
+/* 2026-11-28 合併表 ★8：行程卡、上課頁的「來不及找誰」那一行 */
+.sched-help { margin:10px 0 0; } .sched-help a { white-space:nowrap; }
+/* 2026-11-28 第七版留給樣式（寫稿頁；主線 write-layout 說明檔「要交給樣式同事的事」第 1、2、5 件） */
+/* 1. 手機寬「這一篇要寫的是：…」那一行（在收合的對照卡外面）：白底、左邊主色線、粗體，看得出是這一篇的重點 */
+.dfocus > p.kindline { background:var(--white); border-left:4px solid var(--main); border-radius:6px; padding:8px 12px; margin:0 0 8px; font-weight:700; }
+/* 2. 收合卡：摘要那一行做成點得到的列；點開後卡裡第一個標題跟摘要重複，藏起來（頁名已有系名） */
+details[data-wl-fold] > summary { cursor:pointer; font-weight:700; min-height:var(--tap); display:flex; align-items:center; gap:6px; }
+details[data-wl-fold][open] > summary + h3 { display:none; }
+/* 5. 「送出中…」加轉圈（鈕停用時才有；送不成功換回原字、鈕放回來，轉圈跟著消失） */
+.btn[data-wl-text]:disabled::before { content:""; display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-2px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:sp .8s linear infinite; }
+/* 2026-11-28 準備時程（prep_view.js）：首頁「我的準備時程」卡與每篇那一小行。只用現有色票；手機優先，不橫捲 */
+.prep .prep-head { align-items:baseline; gap:8px; flex-wrap:wrap; }
+.prep-bar { display:flex; gap:4px; list-style:none; margin:10px 0 12px; padding:0; }
+.prep-bar li { flex:1 1 0; height:8px; border-radius:4px; background:var(--line); }
+.prep-bar li.done { background:var(--ok); } .prep-bar li.now { background:var(--main); } .prep-bar li.behind { background:var(--warn); }
+.prep-bar li.remind { background:transparent; border:1px dashed var(--line); }
+.prep-now { border-left:4px solid var(--main); padding:4px 0 4px 12px; margin:0 0 10px; }
+.prep-name { font-size:var(--fs-lg); font-weight:700; line-height:1.4; }
+.prep-due { margin:4px 0 0; color:var(--main); font-weight:700; }
+.prep-tight { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:6px; padding:10px 12px; margin:0 0 10px; }
+.prep-exits { display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:6px; } .prep-exits a { font-weight:700; }
+.prep-h { font-size:var(--fs-base); margin:10px 0 4px; }
+.prep-things { margin:0; padding-left:1.4em; } .prep-things li { padding:4px 0; overflow-wrap:anywhere; } .prep-things li.ret, .prep-things li.ret a { font-weight:700; color:var(--bad); }
+.prep-end { margin:10px 0 0; padding-top:8px; border-top:1px solid var(--line); overflow-wrap:anywhere; } .prep-end > .muted { display:block; }
+.prep-left { color:var(--main); }
+.prep-all { margin-top:10px; } .prep-all > summary { cursor:pointer; min-height:var(--tap); display:flex; align-items:center; font-weight:700; }
+.prep-sts { list-style:none; margin:6px 0 0; padding:0; }
+.prep-st { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); } .prep-st:first-child { border-top:0; }
+.prep-no { flex:none; width:26px; height:26px; border-radius:50%; border:2px solid var(--line); display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:var(--fs-sm); }
+.prep-st.done .prep-no { background:var(--ok); border-color:var(--ok); color:var(--white); }
+.prep-st.now .prep-no { border-color:var(--main); color:var(--main); } .prep-st.behind .prep-no { border-color:var(--warn); color:var(--warn); }
+.prep-sm { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.prep-docline { margin:4px 0 0; color:var(--main); font-weight:700; }
+.prep-docline.resubmit { color:var(--bad); } .prep-docline.late { color:var(--warn); } .prep-docline.waiting, .prep-docline.finalized { color:var(--muted); font-weight:400; }
+/* 2026-11-28 summary 設了 display:flex 後瀏覽器不畫展開三角形：補 ▸／▾，看得出點得開（寫稿頁收合列、準備時程「看八段」） */
+details[data-wl-fold] > summary::-webkit-details-marker, .prep-all > summary::-webkit-details-marker { display:none; }
+details[data-wl-fold] > summary::before, .prep-all > summary::before { content:"▸"; flex:none; color:var(--main); }
+details[data-wl-fold][open] > summary::before, .prep-all[open] > summary::before { content:"▾"; }
+.prep-all > summary { gap:6px; }
+/* 2026-11-28 17:3x 準備時程收合版（教育長新規格：收合露三行＋時間緊＋接下來主按鈕，約 300 像素內；其餘收進〔看全部八段〕） */
+.prep .prep-title { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }   /* 讀屏用標題，畫面上不佔一行 */
+.prep .prep-l { margin:2px 0; line-height:1.4; overflow-wrap:anywhere; }
+.card.prep { padding-top:10px; padding-bottom:6px; }
+.prep .prep-l1 { font-size:var(--fs-lg); }
+.prep .prep-k { color:var(--muted); }
+.prep .prep-dept { margin-left:6px; }
+.prep .prep-tight { margin:6px 0 0; padding:5px 10px; font-size:var(--fs-sm); line-height:1.4; } .prep .prep-tight .prep-exits { margin-top:2px; gap:2px 12px; }
+.prep .prep-go-row { display:flex; align-items:center; gap:6px; flex-wrap:nowrap; margin:6px 0 0; } .prep .prep-go-row > .prep-k { flex:none; }
+.prep .prep-go { white-space:normal; text-align:left; flex:1 1 auto; min-width:0; padding:8px 12px; line-height:1.4; }
+.prep .prep-go.ret { background:var(--bad); border-color:var(--bad); color:var(--white); }
+.prep .prep-go-text { font-weight:700; }
+.prep .prep-all { margin-top:4px; border-top:1px solid var(--line); }
+.prep .prep-why { margin:6px 0 0; color:var(--warn); }
+.prep .prep-sm > .pill { align-self:flex-start; margin:2px 0; }   /* 2026-11-28：段落列的「做完了／過了建議日」不拉成整行寬 */
+/* 2026-11-28 17:4x 時程條取代「下一步」卡時，〔更新〕與資料時間那一行被搬到時程條正下方（core.js prepHome）：不加外框，貼著時程條、靠右，像時程條的註腳 */
+#home-prep + p.muted.small { margin:-8px 4px 12px !important; text-align:right; }
+#home-prep + p.muted.small .btn { min-height:var(--tap); }
+/* 2026-11-28 第三輪（brief2）：時程條「接下來」下面在等的稿每篇一行＋〔看〕（收合只露第一篇、最多兩行；全在等時不重複）、〔看〕觸控 24px、全在等那一件不畫成主按鈕 */
+.prep .prep-wait {
+  margin:4px 0 0;
+  font-size:var(--fs-sm);
+  line-height:1.4;
+  color:var(--muted);
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+}
+.prep .prep-wait-t {
+  min-width:0;
+  flex:1 1 auto;
+  overflow-wrap:anywhere;
+}
+.prep > .prep-wait .prep-wait-t {
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.prep .prep-look {
+  flex:none;
+  display:inline-flex;
+  align-items:center;
+  min-height:24px;
+  padding:0 8px;
+  font-weight:700;
+}
+.prep .prep-waits {
+  margin:8px 0 0;
+}
+.prep .prep-allwait {
+  font-weight:400;
+  color:var(--muted);
+}
+/* 2026-11-29 第二十二版驗收：全在等系統時那一句「現在沒有要你做的，系統整理中」在 375 寬要 224px、只給到 213px，折成兩行（教育長要一行高）→ 跟在等那幾行同一級小字（14px）；仍放不下時照樣折行，不截字 */
+.prep .prep-go-row > .prep-allwait { font-size:var(--fs-sm); line-height:1.4; min-width:0; overflow-wrap:anywhere; }
+/* 2026-11-28 第十七版：nextThings 的 sub（例：盤點好才能開始寫），在那一件下面一行小字 */
+.prep .prep-sub { display:block; margin:2px 0 0; font-size:var(--fs-sm); line-height:1.4; color:var(--muted); }
+
+/* 2026-11-29 時間緊時收合區在等改短字一行（教育長）：一行放不下就截斷 */
+.prep > .prep-wait.short .prep-wait-t { -webkit-line-clamp:1; }
+
+/* 2026-12-01 落點第一期：不想被看的科目、不能填的系、跟去年比、歷年門檻 */
+#sc-avoid { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+#sc-avoid .tick { white-space: nowrap; }
+.sc-cmp, .dhist-table { table-layout: fixed; width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.sc-cmp th, .sc-cmp td, .dhist-table th, .dhist-table td { overflow-wrap: anywhere; vertical-align: top; padding: 5px 3px; }
+.sc-cmp th:first-child { width: 28%; }
+.dhist-table th:first-child { width: 18%; }
+.dhist-table caption { text-align: left; margin: 4px 0; }
+.dhist { margin: 8px 0 0; overflow: hidden; }
+.dhist-table td[rowspan] { text-align: center; vertical-align: middle; }
+.histbtn { margin-left: 4px; }
+.nfsec { margin-top: 12px; }
+.nfsec h3 { margin: 0 0 5px; font-size: var(--fs-sm); }
+.nfrow { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.nfwhy { margin-left: 4px; }
+.nfwarn { margin-left: 4px; }
+@media (max-width: 420px) {
+  #sc-avoid .tick { white-space: normal; }
+  .sc-cmp, .dhist-table { font-size: var(--fs-sm); }
+  .sc-cmp th, .sc-cmp td, .dhist-table th, .dhist-table td { padding: 4px 2px; }
+}

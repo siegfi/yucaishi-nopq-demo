@@ -118,7 +118,7 @@ const ERRS = {
 };
 const FIELD_NAMES = { decisions: '沒有選任何重點', pointId: '找不到這個重點', termIds: '這個能力標籤不在可以選的清單裡，請重新選', text: '文字不可空白或太長', type: '作業類型', prompt: '題目（必填，最多 2000 字）', dueAt: '截止時間（必填）',
   fromSuggestionJobId: '系統建議的編號不對', body: '回饋內容不可空白', next: '下一步沒選', fieldKey: '欄位不存在', sectionKey: '欄位不存在', newText: '新文字太長', reason: '改字理由（必填，最多 300 字）',
-  quote: '選取的文字不在這一欄裡（請在同一欄內重新框選）', issue: '意見不可空白', items: '意見清單格式不對', decision: '決定沒選', summary: '退回與重開要寫總評', term: '用語不可空白（最多 30 字）' };
+  quote: '選取的文字不在這一欄裡（請在同一欄內重新框選）', issue: '意見不可空白', items: '意見清單格式不對', decision: '決定沒選', summary: '退回修改與重新問答要寫總評', term: '用語不可空白（最多 30 字）' };
 function detailText(x) {
   if (Array.isArray(x)) { const t = x.map(detailText).filter(Boolean); return t.length > 4 ? t.slice(0, 4).join('、') + `…等共 ${t.length} 項（完整清單看下面的卡片）` : t.join('、'); }
   if (x && typeof x === 'object') return x.kind === 'no_term' ? gapText(x) : x.note || x.kind || '';
@@ -156,7 +156,7 @@ async function call(fn, args, opts = {}) {
   }
   return data || { ok: false, error: 'EMPTY' };
 }
-const failCard = (msg) => `<div class="card"><h2>這一頁沒有載入</h2><p class="muted">${esc(msg)}</p><button type="button" class="btn" data-act="reloadView">重新載入</button></div>`;
+const failCard = (msg) => `<div class="card"><h2>這一頁沒有載入</h2><p class="muted">${esc(msg)}</p><button type="button" class="btn" data-act="reloadView">再試一次</button></div>`;
 function loadFail(msg, my) { setTimeout(() => { if (my !== RT) return; document.querySelectorAll('#view [data-loading]').forEach((el) => { el.outerHTML = failCard(msg); }); }, 0); }
 const ldSeen = new WeakMap();
 setInterval(() => {
@@ -164,12 +164,12 @@ setInterval(() => {
     if (!ldSeen.has(el)) ldSeen.set(el, Date.now());
     const age = Date.now() - ldSeen.get(el), slow = el.querySelector('.ld-slow');
     if (age > 6000 && slow) slow.classList.remove('hidden');
-    if (age > RPC_LIMIT + 10000) el.outerHTML = failCard('等太久沒有回應，請檢查網路再按「重新載入」。');
+    if (age > RPC_LIMIT + 10000) el.outerHTML = failCard('等太久沒有回應，請檢查網路再按〔再試一次〕。');
   });
 }, 1000);
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-act]'); if (!el || el.disabled || !ACT[el.dataset.act]) return;
-  try { await ACT[el.dataset.act](el, ev); } catch (e) { if (!KNOWN.has(e.message) && !/^NOT_/.test(e.message)) { toast('發生預期外的問題，請重新整理再試。', true); console.warn('act', el.dataset.act, e.message); } }
+  try { await ACT[el.dataset.act](el, ev); } catch (e) { if (!KNOWN.has(e.message) && !/^NOT_/.test(e.message)) { toast('發生預期外的問題，請再試一次。', true); console.warn('act', el.dataset.act, e.message); } }
 });
 document.addEventListener('input', (ev) => { const el = ev.target.closest('[data-in]'); if (el && IN[el.dataset.in]) IN[el.dataset.in](el, ev); });
 // ── 登入／開機／路由 ──
@@ -210,7 +210,7 @@ function route() {
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === (m ? '#/students' : h)));
   const go = (f) => Promise.resolve().then(f).catch((e) => {   // 每一頁載入時出預期外的錯，也換成重試卡，不停在「載入中」
     if (e && (e.message === 'AUTH' || /^NOT_/.test(e.message))) return;
-    view(failCard(lastFailMsg || '請檢查網路，再按「重新載入」。'));
+    view(failCard(lastFailMsg || '請檢查網路，再按〔再試一次〕。'));
     console.warn('view', e && e.message);
   });
   if (m) return go(() => viewDoc(m[1]));
@@ -225,16 +225,25 @@ function route() {
 ACT.reloadView = () => route();
 const view = (html) => { $('view').innerHTML = html; };
 const loading = '<div class="center muted" data-loading="1"><span class="spin"></span>載入中…<div class="ld-slow small hidden" style="margin-top:6px">第一次打開會比較久，請再等一下。</div></div>';
-const TYPE_NAME = { N_diverseSummary: 'N 多元表現綜整心得', O_reflection: 'O 學習歷程反思', P_motivation: 'P 就讀動機', Q_futurePlan: 'Q 未來計畫' }, TRACK = { bigClass: '大班', oneOnOne: '1 對 1' };
+const TYPE_NAME = { N_diverseSummary: 'N 多元表現綜整心得', O_reflection: 'O 高中學習歷程反思', P_motivation: 'P 就讀動機', Q_futurePlan: 'Q 未來學習計畫與生涯規劃' }, TRACK = { bigClass: '大班', oneOnOne: '1 對 1' };
 const AGE = { adult: '成年', minor: '未成年', unknown: '年齡未確認' };
+// NOPQ 稿的狀態字：學生頁、老師頁、後台各放一份，內容逐字相同（用詞表 v0.1 C 組）
+const NOPQ_STATE_TEXT = { warmup: '還沒開始', interviewing: '問答中', assignment_pending: '問答中', submission_pending: '問答中', feedback_pending: '問答中', feedback_published: '問答中', draft_open: '寫稿中', self_check_pending: '檢查中', review_pending: '待批改', finalized: '定稿', exported: '已匯出' };
+const nopqStateText = (state, lastDecision) => (state === 'draft_open' && lastDecision === 'return' ? '已退回' : NOPQ_STATE_TEXT[state] || '');
+// 老師頁顯示一篇的狀態：表上有的用表上的字；表上對照不到的（後端新加的狀態）顯示後端給的 stateLabel。lastReviewDecision 是 29t 才回的鍵，沒有就當一般寫稿中
+const nopqStateShow = (d) => (d ? nopqStateText(d.state, d.lastReviewDecision) || d.stateLabel || '' : '');
 const when = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 // ── 今天要做 ──
+// 2026-11-28 用詞表 v0.1 C 組：「學生交稿，等你改」「待定稿」併成一塊「待批改」。數字＝後端 pendingReviews（批改還沒動，waiting）＋pendingFinalize（已存過逐句意見，inReview）：
+//   同一篇同時只會有一筆開著的批改（27g 唯一索引 uq_DraftReview_open），兩個數不會數到同一篇。第四欄＝要加起來的後端鍵（沒有就只讀第一欄那一個）
 const TILES = [['pendingPoints', '學生剛回答，等你看', ['interviewing', 'assignment_pending', 'submission_pending', 'feedback_pending', 'feedback_published']], ['pendingAssignments', '等你出作業', ['assignment_pending']],
-  ['pendingFeedback', '等你回饋', ['feedback_pending']], ['pendingReviews', '學生交稿，等你改', ['review_pending']], ['pendingFinalize', '待定稿', ['review_pending']], ['pendingAllowDraft', '等你決定能不能開始寫', ['feedback_published']]];
+  ['pendingFeedback', '等你回饋', ['feedback_pending']], ['pendingReviews', '待批改', ['review_pending'], ['pendingReviews', 'pendingFinalize']], ['pendingAllowDraft', '等你決定能不能開始寫', ['feedback_published']]];
+const tileCount = (h, t) => (t[3] || [t[0]]).reduce((a, k) => a + (Number(h && h[k]) || 0), 0);
 async function viewHome() {
   view(loading); const my = RT, h = await call('teacher_home'); if (!h.ok) return; S.home = h; $('who').textContent = S.whoName || '老師';   // 2026-11-25 第 ① 步：讀到顯示名字就用它
   if (my !== RT) return;   // 讀的時候老師已經換到別頁：不要把首頁畫回去蓋掉別頁（2026-11-14，同排課區塊的做法）
-  view(`<div class="card"><h2>今天要做</h2><p class="muted" style="margin:0">點一個數字，看是哪幾位學生。</p></div><div class="tiles">${TILES.map(([k, t]) => `<a class="tile ${h[k] > 0 ? 'hot' : ''}" href="#/students" data-act="tile" data-f="${k}"><b>${h[k] || 0}</b>${t}</a>`).join('')}${h.pendingMaterialReviews != null ? `<a class="tile ${h.pendingMaterialReviews > 0 ? 'hot' : ''}" href="#/materials"><b>${h.pendingMaterialReviews}</b>素材待回</a>` : ''}${h.pendingPickReviews != null ? `<a class="tile ${h.pendingPickReviews > 0 ? 'hot' : ''}" href="#/students" data-act="tile" data-f=""><b>${h.pendingPickReviews}<small> 系</small></b>請你看勾選清單</a>` : ''}</div>
+  view(`<div class="card"><h2>今天要做</h2><p class="muted" style="margin:0">點一個數字，看是哪幾位學生。</p></div><div class="tiles">${TILES.map((x) => { const [k, t] = x, n = tileCount(h, x); return `<a class="tile ${n > 0 ? 'hot' : ''}" href="#/students" data-act="tile" data-f="${k}"><b>${n}</b>${t}</a>`; }).join('')}${h.pendingMaterialReviews != null ? `<a class="tile ${h.pendingMaterialReviews > 0 ? 'hot' : ''}" href="#/materials"><b>${h.pendingMaterialReviews}</b>素材待回</a>` : ''}${h.pendingPickReviews != null ? `<a class="tile ${h.pendingPickReviews > 0 ? 'hot' : ''}" href="#/students" data-act="tile" data-f=""><b>${h.pendingPickReviews}<small> 系</small></b>請你看勾選清單</a>` : ''}</div>
+  ${homeDocCard(h.students)}
   <div class="card"><h2>我帶的學生（${(h.students || []).length} 位）</h2>${(h.students || []).map((s) => `<span class="pill">${esc(s.nickname)}</span>`).join('') || '<span class="muted">目前沒有指派給你的學生。</span>'}</div>`);
 }
 ACT.tile = (el) => { S.filter = el.dataset.f; };
@@ -413,7 +422,7 @@ ACT.lvDone = async (el) => {
 const isPQ = (d) => d.nopqType === 'P_motivation' || d.nopqType === 'Q_futurePlan' || d.nopqType === 'X_extraWriting';   // 系別稿（P、Q、X）
 const docTypeName = (d) => (d && d.nopqType === 'X_extraWriting' ? ((d.itemCode || '') + ' ' + (d.itemLabel || '這一系要寫的')).trim() : (TYPE_NAME[d.nopqType] || d.nopqType));
 // 2026-11-20（28u，指引重建設計稿第 12 節）：學校的題目換了／今年沒有這一項——稿子不動，每篇掛旗標（promptFlag）；清單最上面一張卡置頂列出，已定稿的排最前面
-//   （已定稿＋題目換了＝要不要重開由老師決定，R22）。後端還沒套 28u 時沒有 promptFlag，這張卡不出現。
+//   （已定稿＋題目換了：已定稿的稿目前不能重開，需要時請聯絡育才仕行政；用詞表 v0.1 D 組，R22）。後端還沒套 28u 時沒有 promptFlag，這張卡不出現。
 const PROMPT_FLAG = { changed: ['warn', '題目換了'], gone: ['', '今年沒有這一項'] };
 const flagPill = (d) => { const f = PROMPT_FLAG[d && d.promptFlag]; return f ? `<span class="pill ${f[0]}">${esc(f[1])}</span>` : ''; };
 function promptFlagCard(students) {
@@ -423,14 +432,14 @@ function promptFlagCard(students) {
   const rank = (x) => (x.d.promptFlag === 'changed' && x.d.state === 'finalized' ? 0 : x.d.promptFlag === 'changed' ? 1 : 2);
   rows.sort((a, b) => rank(a) - rank(b) || String(a.d.promptSince || '').localeCompare(String(b.d.promptSince || '')));
   return `<div class="card" id="prompt-flags"><h2 style="margin:0">學校的題目換了（${rows.length} 篇）</h2>
-    <p class="muted small" style="margin:6px 0 0">稿子都沒動。學生頁已經提醒；已定稿的那幾篇學生不能自己換，要不要重開由你決定（可以在那一篇留言給學生）。</p>
-    ${rows.map(({ s, d }) => `<div class="row spread" style="padding:3px 0"><span><b>${esc(s.nickname)}</b>　${esc(docTypeName(d))}${d.deptName ? ' ' + esc(d.deptName) : ''}　${flagPill(d)}<span class="pill main">${esc(d.stateLabel)}</span>${d.state === 'finalized' && d.promptFlag === 'changed' ? '<span class="pill warn">已定稿，請你決定</span>' : ''}</span>
-      <a class="btn sm" href="#/doc/${esc(d.caseDocId)}">看</a></div>`).join('')}</div>`;
+    <p class="muted small" style="margin:6px 0 0">稿子都沒動。學生頁已經提醒；已定稿的那幾篇學生不能自己換；已定稿的稿目前不能重開，需要時請聯絡育才仕行政（可以在那一篇留言給學生）。</p>
+    ${rows.map(({ s, d }) => `<div class="row spread" style="padding:3px 0"><span><b>${esc(s.nickname)}</b>　${esc(docTypeName(d))}${d.deptName ? ' ' + esc(d.deptName) : ''}　${flagPill(d)}<span class="pill main">${esc(nopqStateShow(d))}</span>${d.state === 'finalized' && d.promptFlag === 'changed' ? '<span class="pill warn">已定稿</span>' : ''}</span>
+      <a class="btn sm" href="#/doc/${esc(d.caseDocId)}">${d.state === 'warmup' ? '看' : '看稿'}</a></div>`).join('')}</div>`;
 }
 function stuDocRow(d, states, live) {
   const name = (d.nopqType === 'X_extraWriting' ? docTypeName(d) : (TYPE_NAME[d.nopqType] || d.nopqType).slice(0, 1)) + (isPQ(d) && d.deptName ? ' ' + d.deptName : '');
-  return `<div class="row spread" style="padding:3px 0"><span>${esc(name)}　${flagPill(d)}<span class="pill main">${esc(d.stateLabel)}</span>${d.round ? `<span class="pill">第 ${d.round} 輪</span>` : ''}${isPQ(d) && d.inWishlist === false ? '<span class="pill">已不在志願</span>' : ''}${live(d) && d.stuckDays >= 1 ? `<span class="pill warn">卡 ${d.stuckDays} 天</span>` : ''}</span>
-    <a class="btn sm ${states && states.includes(d.state) ? '' : 'ghost'}" href="#/doc/${esc(d.caseDocId)}">${d.state === 'warmup' ? '看' : '處理'}</a></div>`;
+  return `<div class="row spread" style="padding:3px 0"><span>${esc(name)}　${flagPill(d)}<span class="pill main">${esc(nopqStateShow(d))}</span>${d.round ? `<span class="pill">第 ${d.round} 輪</span>` : ''}${isPQ(d) && d.inWishlist === false ? '<span class="pill">已不在志願</span>' : ''}${live(d) && d.stuckDays >= 1 ? `<span class="pill warn">卡 ${d.stuckDays} 天</span>` : ''}</span>
+    <a class="btn sm ${states && states.includes(d.state) ? '' : 'ghost'}" href="#/doc/${esc(d.caseDocId)}">${d.state === 'warmup' ? '看' : '看稿'}</a></div>`;
 }
 function stuDocsHtml(s, states, live) {
   const docs = s.docs || [], no = docs.filter((d) => !isPQ(d)), pq = docs.filter(isPQ);
@@ -438,15 +447,30 @@ function stuDocsHtml(s, states, live) {
   const rest = pq.length - busy.length;
   return no.concat(busy).map((d) => stuDocRow(d, states, live)).join('') + (rest > 0 ? `<div class="muted small" style="padding:3px 0">另有每系各寫的稿（P、Q、自傳、小論文等）${rest} 篇學生還在寫（還沒交來）</div>` : '');
 }
+// 2026-11-28 首頁「每一篇的狀態」：等老師處理的排最前，其次被退回學生在改、已定稿；其餘（還沒開始、學生寫稿中）只在學生列尾寫篇數
+//   「等老師處理」＝磚塊「等你出作業／等你回饋／待批改／等你決定能不能開始寫」的 state；退回＝draft_open 且 lastReviewDecision === 'return'（後端沒回這個鍵就當一般寫稿中）
+const HOME_TODO = ['assignment_pending', 'feedback_pending', 'feedback_published', 'review_pending'];
+function homeDocRows(students) {
+  const kindOf = (d) => (HOME_TODO.includes(d.state) ? 0 : d.state === 'draft_open' && d.lastReviewDecision === 'return' ? 1 : d.state === 'finalized' ? 2 : 3);
+  const nm = (d) => (d.nopqType === 'X_extraWriting' ? docTypeName(d) : (TYPE_NAME[d.nopqType] || d.nopqType).slice(0, 1)) + (isPQ(d) && d.deptName ? ' ' + d.deptName : '');   // 同 stuDocRow 的寫法
+  return (students || []).map((s) => { const docs = (s.docs || []).map((d) => ({ d, k: kindOf(d) })), items = docs.filter((x) => x.k < 3).sort((a, b) => a.k - b.k || (b.d.stuckDays || 0) - (a.d.stuckDays || 0))
+      .map(({ d, k }) => ({ caseDocId: d.caseDocId, kind: k, stuck: d.stuckDays || 0, text: nm(d) + '｜' + nopqStateShow(d) }));
+    return { s, items, rest: docs.length - items.length, stuck: Math.max(0, ...items.filter((i) => i.kind < 2).map((i) => i.stuck)) }; })
+    .filter((r) => r.items.length).sort((a, b) => a.items[0].kind - b.items[0].kind || b.stuck - a.stuck || String(a.s.nickname).localeCompare(String(b.s.nickname)));
+}
+function homeDocCard(students) {
+  const rows = homeDocRows(students); if (rows.length === 0) return '';
+  return `<div class="card" id="home-docs"><h2 style="margin:0">每一篇的狀態</h2>${rows.map(({ s, items, rest }) => `<div style="padding:6px 0"><b>${esc(s.nickname)}</b><div class="row" style="margin-top:4px">${items.map((i) => `<a class="pill ${['main', 'warn', 'ok'][i.kind]}" href="#/doc/${esc(i.caseDocId)}">${esc(i.text)}</a>`).join('')}${rest > 0 ? `<span class="muted small">另有 ${rest} 篇還在寫</span>` : ''}</div></div>`).join('')}</div>`;
+}
 // ══ 2026-11-21 審查資料項目模型第三步：老師頁畫面⑥（我的學生：每位學生、每一系一列）、⑦（幫一系挑）══
 // 規格 OUTPUTS/uiux_plan_20261119/04_項目模型第三步_畫面規格_v0.1.md 第 7、8 節；owner 11-21「都照推薦」：老師看得到學生放進來的全部（含全文）、請老師看先不扣額度、
 // 老師一件一件標建議勾／換掉、每件一句話、最後整體的話，學生按「照老師的建議改」才套用（老師不能改學生的清單）。後端 28v：teacher_dept_rows、teacher_dept_picks、
 // teacher_inventory_item、teacher_set_pick_advice、teacher_set_item_code。上限的數字一律從後端給的官方項目表讀。
 const TW = {
-  loading: '正在讀你的學生名單，第一次大約 15 秒。', loadFail: '名單沒讀到。請檢查網路，再按一次。', retry: '再讀一次',
+  loading: '正在讀你的學生名單，第一次大約 15 秒。', loadFail: '名單沒讀到。請檢查網路，再按一次。', retry: '再試一次',
   replyTitle: '要我回的（{n}）', replyIntro: '學生在等你。回了就會從這裡消失。', replyNone: '今天沒有學生在等你。',
   sentRow: '建議已經送給{nick}。學生改完再請你看，會回到這裡。',   // 11-22 A4（規格 7.4）：回完一件，那一列從上區消失，換成這一行
-  rowPick: '挑好了，請你看：{school} {name}', rowDoc: '交了 {doc}（{dept}），等你看稿', rowMat: '交了一件請你看：{title}', waited: '等了 {d} 天',
+  rowPick: '挑好了，請你看：{school} {name}', rowDoc: '交來 {doc}（{dept}），等你看稿', rowMat: '交來一件請你看：{title}', waited: '等了 {d} 天',
   btnPick: '幫忙挑', btnDoc: '看稿', btnMat: '回覆', dataTitle: '只是資料', dataIntro: '這裡的東西不用回。想看就點進去。',
   inv: '放進來 {n} 件，{m} 件還沒標代碼。', invTag: '幫忙標', rec: '修課紀錄：放了 {k} 份（只看，不用回）',
   write: '要寫 {w}、定稿 {f}', pickNone: '要勾的還沒挑', pickSome: '要勾的：{list}', pickNo: '不用勾', school: '表格證明 {c}／{t}', schoolNo: '沒有表格證明',
@@ -496,7 +520,7 @@ function viewStudents3(dr, ts) {
     const first = (s.depts || []).find((d) => d.ready) || (s.depts || [])[0];
     return `<div class="srow" style="display:block"><div><b>${esc(s.nickname)}</b> <span class="muted small">${esc(s.cohortName || '')}</span></div>
       <div class="small">${esc(tf('inv', { n: inv.n || 0, m: inv.uncoded || 0 }))}${inv.uncoded && first ? ` <a class="btn sm ghost" href="#/pick/${esc(s.studentId)}/${esc(first.deptCode)}">${esc(TW.invTag)}</a>` : ''}${inv.courseRecord ? '　' + esc(tf('rec', { k: inv.courseRecord })) : ''}</div>
-      <div class="small">N ${esc((s.n && s.n.stateLabel) || TW.notStarted)}　O ${esc((s.o && s.o.stateLabel) || TW.notStarted)}</div>
+      <div class="small">N ${esc((s.n && nopqStateShow(s.n)) || TW.notStarted)}　O ${esc((s.o && nopqStateShow(s.o)) || TW.notStarted)}</div>
       ${(s.depts || []).length ? s.depts.map((d) => tDeptRow(s, d, waitingSet.has(s.studentId + '|' + d.deptCode))).join('') : `<div class="muted small">${esc(TW.noWish)}</div>`}
       <div class="lvbox" id="lv_${esc(s.studentId)}"><button type="button" class="btn sm ghost" data-act="lvShow" data-id="${esc(s.studentId)}">落點分析版本</button></div></div>`;
   };
@@ -566,7 +590,7 @@ function drawPick() {
 }
 function lowHtml(r) {   // 最下面「只是資料」：這一系要寫的稿各到哪裡、表格證明打了哪幾個勾、修課紀錄（只看）
   const d = r.dept, off = r.official;
-  const w = ((d.write && d.write.items) || []).map((x) => (x.code > 'Q' ? x.code + ' ' + (x.name || '') : tOffName(off, x.code)) + ' ' + (x.stateLabel || TW.notStarted)).join('、');
+  const w = ((d.write && d.write.items) || []).map((x) => (x.code > 'Q' ? x.code + ' ' + (x.name || '') : tOffName(off, x.code)) + ' ' + (nopqStateShow(x) || TW.notStarted)).join('、');
   const sc = ((d.school && d.school.items) || []).map((x) => (x.code > 'Q' ? x.code + ' ' + (x.name || '') : x.code) + ' ' + (x.state === 'ready' ? TW.ready : x.state === 'skip' ? TW.skip : TW.notYet)).join('；');
   return `<div class="card"><h3 style="color:var(--sub)">${esc(TW.dataLow)}</h3>${w ? `<div class="small">${esc(tf('lowWrite', { list: w }))}</div>` : ''}${sc ? `<div class="small">${esc(tf('lowSchool', { list: sc }))}</div>` : ''}
     <div class="small">${esc(tf('lowRec', { k: (r.courseRecord || []).length }))}</div></div>`;
@@ -656,7 +680,7 @@ const hasFree = () => { const v = S.doc && S.doc.draft && S.doc.draft.currentVer
 const JOB_NAME = { interview: '追問', ability: '挑能力標籤', assignment_suggest: '出題建議', grid_check: '送出前檢查', material_parse: '整理素材' };
 // 2026-11-22 AI 改排隊（設計 4.5 老師畫面）：依 teacher_doc 的 pendingJob.phase 說系統做到哪；老師頁不輪詢，按「重新整理」才更新。後端還沒有 pendingJob 就照舊那一句
 function pendingJobText(p) {
-  const tail = '，等一下按「重新整理」。';
+  const tail = '，等一下按〔更新〕。';
   if (!p) return '系統正在處理這一篇（通常一分鐘內會好）' + tail;
   if (p.phase === 'retrying') return `系統這次比較慢，正在重試（第 ${(p.attempt || 1) + 1} 次）` + tail;
   if (p.phase === 'running') return '系統處理中' + tail;
@@ -664,8 +688,10 @@ function pendingJobText(p) {
 }
 const STATES = ['warmup', 'interviewing', 'assignment_pending', 'submission_pending', 'feedback_pending', 'feedback_published', 'draft_open', 'self_check_pending', 'review_pending', 'finalized'];
 const NEXT_HINT = { warmup: '學生還沒開始這一篇。', interviewing: '學生在回答問題。你可以看重點、對某個重點追問。', assignment_pending: '輪到你出作業（有系統建議會列在下面）。', submission_pending: '作業已出，等學生繳交。',
-  feedback_pending: '學生交了作業，輪到你回饋，並決定再問一輪，或讓學生開始寫。', feedback_published: '回饋已發。輪到你決定是不是「可以開始寫了」（條件滿足才能按）。', draft_open: '學生在寫稿。你可以直接改字，也可以等學生交來批改。',
-  self_check_pending: '學生的稿正在做送出前檢查。', review_pending: '學生交稿了。你可以直接改字、寫逐句意見，最後選退回、重新問答或定稿。', finalized: '這一篇已定稿。' };
+  feedback_pending: '學生交了作業，輪到你回饋，並決定重新問答，或讓學生開始寫。', feedback_published: '回饋已發。輪到你決定要不要〔讓學生開始寫〕（條件滿足才能按）。', draft_open: '學生在寫稿。你可以直接改字，也可以等學生交來批改。',
+  self_check_pending: '學生的稿正在做送出前檢查。', review_pending: '學生把稿交來了。你可以直接改字、寫逐句意見，最後按〔退回修改〕、〔重新問答〕或〔定稿〕。', finalized: '這一篇已定稿。' };
+// 2026-11-28 第二輪：不能重新問答的稿（pubReopenOk 為 false）在這些狀態改用這一句，句子裡不出現「重新問答」
+const NEXT_HINT_NR = { review_pending: '學生把稿交來了。你可以直接改字、寫逐句意見，最後按〔退回修改〕或〔定稿〕。' };
 async function viewDoc(id) {
   S.docId = id; S.ui = { pr: {}, tool: 'edit' }; S.sel = null; S.localEdits = {}; S.dTerms = []; S.termsMiss = {}; view(loading);
   const d = await call('teacher_doc', { p_case_doc_id: id }, { noRefresh: true }); if (!d.ok) { location.hash = '#/students'; return; }
@@ -690,7 +716,7 @@ function promptCheckHtml(d) {
   if (pc.status === 'gone') return '<div class="issue" id="prompt-check">今年的簡章沒有這一項了：稿子保留，學生端改成只能看和複製。</div>';
   if (pc.status !== 'changed') return '';
   const o = pc.old || {}, c = pc.current || {}, nameCh = (pc.diff || []).includes('name') && c.itemLabel;
-  const lead = pc.finalized ? '這一篇定稿時用的題目，後來學校改了。稿子沒動、也沒有退回；要不要重開請你決定（可以留言告訴學生）。'
+  const lead = pc.finalized ? '這一篇定稿時用的題目，後來學校改了。稿子沒動、也沒有退回修改；已定稿的稿目前不能重開，需要時請聯絡育才仕行政（可以留言告訴學生）。'
     : '學校的題目換了：學生頁已經提醒，學生按「照新題目改」之後才換成新題目，稿子不會自動改。';
   return `<div class="issue" id="prompt-check"><b>${esc(lead)}</b>${nameCh ? `<div class="small">項目名稱：${esc(o.itemLabel || '')} → ${esc(c.itemLabel)}</div>` : ''}
     <div class="pcols">${promptColT('原本的題目（學生寫的時候）', o)}${promptColT('現在的題目', c)}</div></div>`;
@@ -727,15 +753,18 @@ function renderDoc() {
   const late = ['draft_open', 'self_check_pending', 'review_pending', 'finalized'].includes(d.state);   // 進到稿件階段，批改頁放最前面
   view(headCard() + citesCard() + (late ? gradeCard() : '') + dialogueCard() + pointsCard() + assignCard() + feedbackCard() + allowCard() + (late ? '' : gradeCard()) + versionsCard()); window.scrollTo(0, y);
 }
+// 2026-11-28 第二輪：批改頁頂的狀態字。teacher_doc 沒回 lastReviewDecision；寫稿中的稿改看 review.decision——review 是最近一筆沒撤回的批改（28g_pq_free.sql:190），
+//   寫稿中時它就是最近一筆有決定的批改（決定只在發出時寫入，28t_extra_writing.sql:270；撤回只發生在還沒發出的 waiting，27g_writing_review.sql:692、729、756），同 29t nopq_doc_last_decision
+const docHeadState = (d) => nopqStateShow(Object.assign({}, d, { lastReviewDecision: d.lastReviewDecision != null ? d.lastReviewDecision : (d.review && d.review.decision) || null }));
 function headCard() {
   const d = S.doc, i = Math.max(0, STATES.indexOf(d.state)), st = d.internal && d.internal.student, lj = d.lastJob;
   return `<div class="card active"><a href="#/students" class="small back" style="text-decoration:none">← 我的學生</a>
     <h2 style="margin-top:4px">${esc(st ? st.nickname : '學生')}｜${esc(docTypeName(d))}${d.nopqType === 'X_extraWriting' && d.deptName ? '｜' + esc((d.schoolName || '') + ' ' + d.deptName) : ''}</h2><div class="bar">${STATES.map((s, k) => `<i class="${k < i ? 'done' : k === i ? 'cur' : ''}"></i>`).join('')}</div>
-    <div class="small muted">第 ${i + 1}／${STATES.length} 步：<b>${esc(d.stateLabel)}</b>${d.cycle ? `｜第 ${d.cycle.round} 輪` : ''}｜${esc(TRACK[d.track] || d.track)}｜${esc(AGE[d.internal && d.internal.ageStatus] || '')}｜這一步已 ${(d.internal && d.internal.stuckDays) || 0} 天
+    <div class="small muted">第 ${i + 1}／${STATES.length} 步：<b>${esc(docHeadState(d))}</b>${d.cycle ? `｜第 ${d.cycle.round} 輪` : ''}｜${esc(TRACK[d.track] || d.track)}｜${esc(AGE[d.internal && d.internal.ageStatus] || '')}｜這一步已 ${(d.internal && d.internal.stuckDays) || 0} 天
       ｜<span class="pill ${d.aiEnabled ? 'ok' : 'warn'}">${d.aiEnabled ? '學生可用 AI' : d.aiSwitch === false ? '沒開 AI，題目和能力標籤要你自己來' : '學生還沒同意使用 AI，題目要你自己出'}</span></div>
-    <div class="hint">${esc(NEXT_HINT[d.state] || '')}</div>${promptCheckHtml(d)}${d.pendingJobId ? `<div class="hint"><span class="spin"></span>${esc(pendingJobText(d.pendingJob))}</div>` : ''}
+    <div class="hint">${esc((!pubReopenOk(d) && NEXT_HINT_NR[d.state]) || NEXT_HINT[d.state] || '')}</div>${promptCheckHtml(d)}${d.pendingJobId ? `<div class="hint"><span class="spin"></span>${esc(pendingJobText(d.pendingJob))}</div>` : ''}
     ${lj && !d.pendingJobId && (lj.status === 'failed' || lj.status === 'rejected') ? (lj.error === 'AI_OFF' ? '<div class="hint">這一步由你來做（現在沒開 AI）：學生的內容都在。</div>' : `<div class="issue">最近一次系統幫忙（${esc(JOB_NAME[lj.purpose] || lj.purpose)}）${lj.error === 'TIMEOUT' ? '10 分鐘內沒做完' : '沒有成功'}：學生的內容都在，可以由你來做。</div>`) : ''}
-    <div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="reload">重新整理</button></div></div>`;
+    <div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="reload">更新</button></div></div>`;
 }
 ACT.reload = async () => { await refreshDoc(); toast('已更新'); };
 function dialogueCard() {
@@ -829,15 +858,15 @@ function feedbackCard() {
     ${a.feedback ? `<h3><span class="badge ${a.feedback.reviewedLabel === 'ai_unreviewed' ? 'ai' : ''}">${a.feedback.reviewedLabel === 'ai_unreviewed' ? '已發給學生：系統先抓的重點，你還沒看過' : '已發給學生的回饋'}</span></h3>${fbBodyHtml(a.feedback.body || {})}` : ''}
     ${pending ? `<label class="f" for="f-text">回饋（發給學生）</label><textarea id="f-text" data-in="fb" data-k="text">${esc(x.text)}</textarea>
       <label class="f" for="f-items">重點提醒（選填，一行一點）</label><textarea id="f-items" data-in="fb" data-k="items" style="min-height:60px">${esc(x.items)}</textarea>
-      <div class="row" style="margin-top:8px">${[['none', '只發回饋'], ['reopen', '再問一輪（問還缺的地方）'], ['allow_draft', '直接讓學生開始寫']].map(([v, t]) => `<label><input type="radio" name="f-next" value="${v}" data-in="fbNext" ${x.next === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>
-      <div style="margin-top:10px"><button class="btn" data-act="sendFb">發佈回饋</button></div>` : ''}</details>`;
+      <div class="row" style="margin-top:8px">${[['none', '只發回饋'], ['reopen', '重新問答（問還缺的地方）'], ['allow_draft', '直接讓學生開始寫']].map(([v, t]) => `<label><input type="radio" name="f-next" value="${v}" data-in="fbNext" ${x.next === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+      <div style="margin-top:10px"><button class="btn" data-act="sendFb">送出回饋</button></div>` : ''}</details>`;
 }
 IN.fb = (el) => { S.ui.fb[el.dataset.k] = el.value; }; IN.fbNext = (el) => { S.ui.fb.next = el.value; };
 ACT.sendFb = async (el) => {
   const x = S.ui.fb, body = {}, items = x.items.split('\n').map((s) => s.trim()).filter(Boolean); if (x.text.trim()) body.text = x.text.trim(); if (items.length) body.items = items;
   if (!Object.keys(body).length) return toast('回饋要寫一點。', true);
   el.disabled = true; const r = await call('teacher_feedback', { p_submission_id: S.doc.assignment.submission.id, p_body: body, p_next: x.next }); if (!r.ok) { el.disabled = false; return; }
-  await refreshDoc(); toast('回饋已發佈，目前狀態：' + S.doc.stateLabel);
+  await refreshDoc(); toast('回饋已送出，目前狀態：' + nopqStateShow(S.doc));
 };
 // ── 可以開始寫了──
 function gapText(g) {
@@ -850,7 +879,7 @@ function allowCard() {
     ${hard.some((g) => g.kind === 'no_term') && !d.aiEnabled ? '<div class="hint">沒有 AI 幫忙挑能力標籤時，你要自己挑：<br>1. 到上面「重點審閱」，每一點選「採用」。<br>2. 點下面的能力標籤。<br>3. 按「送出審閱」，這裡的按鈕就能按了。</div>' : ''}
     ${hard.length ? `<div class="muted small">還缺的地方（${hard.length}）</div>${hard.map((g) => `<div class="issue">${esc(gapText(g))}</div>`).join('')}` : '<div class="pill ok">條件都滿足了</div>'}
     ${soft.length ? `<div class="muted small">說不清的事（${soft.length}）</div>${soft.map((g) => `<div class="issue">${esc(g.note || g.kind)}</div>`).join('')}<label class="row"><input type="checkbox" data-in="skip" ${S.ui.skip ? 'checked' : ''}> 標略過這些「說不清的事」</label>` : ''}
-    <div style="margin-top:10px"><button class="btn" data-act="allowDraft">可以開始寫了</button></div></details>`;
+    <div style="margin-top:10px"><button class="btn" data-act="allowDraft">讓學生開始寫</button></div></details>`;
 }
 IN.skip = (el) => { S.ui.skip = el.checked; };
 ACT.allowDraft = async (el) => {
@@ -859,6 +888,44 @@ ACT.allowDraft = async (el) => {
 };
 // ── 批改頁：左原文、右工具 ──
 const AUTHOR = { student: '學生', teacher: '老師', ai: '系統' }, DECISION = { return: '退回修改', reopen: '重新問答', finalize: '定稿' };
+// 2026-11-28 老師批改頁走查第 12、13 列：右欄最上面常駐〔退回修改〕〔定稿〕，按下去走原本「退回／重新問答／定稿」分頁同一個 ACT.publish（呼叫的後端與參數不變）。
+//   常駐鈕只多做三件事：①條件不夠就不發（缺總評→切到該分頁並提示）②發之前先問一次 ③稿子不是待批改時不能按並說原因。判斷都在 pubCan／pubGate，可單獨測。
+// 2026-11-28 用詞表 v0.1 D 組：第三顆〔重新問答〕放在「總評」分頁，跟常駐鈕走同一套（ask／yes／needSummary 依動作分）；〔發佈〕與三選一拿掉
+const PUBTX = { ask: { return: '要把這一篇退回給學生修改嗎？學生會看到你寫的話。', finalize: '要把這一篇定稿嗎？定稿後學生那邊會看到「已定稿」。', reopen: '要讓這一篇重新問答嗎？學生會回到問答，你寫的總評他看得到。' },
+  yes: { return: '確定退回修改', finalize: '確定定稿', reopen: '確定重新問答' }, no: '先不要',
+  needSummary: { return: '退回修改要先寫總評：請寫在下面的「總評」，再按一次〔退回修改〕。', reopen: '重新問答要先寫總評：請寫在下面的「總評」，再按一次〔重新問答〕。' },
+  waiting: '學生把稿交來後，才能退回修改、重新問答或定稿。', finalized: '這一篇已定稿，學生那邊看得到。', hintWait: '學生把稿交來後，才能退回修改、重新問答或定稿。',
+  noReview: '這一篇學生交來的稿還沒讀到，請按〔更新〕。', sumNote: '按〔退回修改〕或〔定稿〕之後，學生才看得到。', sumTab: '要學生回到問答、再答一輪，按〔重新問答〕。', studentWait: '學生那邊：等他修改',
+  noReopen: '這一類的稿沒有問答，不能重新問答。', waitingNR: '學生把稿交來後，才能退回修改或定稿。', sumLabel: '總評（退回修改、重新問答必填；定稿選填）', sumLabelNR: '總評（退回修改必填；定稿選填）' };
+// 2026-11-28 第二輪：能不能重新問答＝後端 teacher_publish_review 的條件（28t_extra_writing.sql:262 `p_decision = 'reopen' and nopq_is_free_doc(d."nopqType")` 就擋；
+//   nopq_is_free_doc＝nopqType 是 P_motivation、Q_futurePlan、X_extraWriting，28t_extra_writing.sql:56-59）。isPQ 判的正是這三種
+const pubReopenOk = (d) => !isPQ(d || {});
+function pubCan(state, hasReview, noReopen) {   // noReopen：這一篇不能重新問答，原因句不提重新問答（判斷不變）
+  if (state === 'finalized') return { ok: false, msg: PUBTX.finalized };
+  if (state !== 'review_pending') return { ok: false, msg: noReopen ? PUBTX.waitingNR : PUBTX.waiting };
+  if (!hasReview) return { ok: false, msg: PUBTX.noReview };
+  return { ok: true, msg: '' };
+}
+function pubGate(act, st) {
+  if (!PUBTX.ask[act]) return { kind: 'blocked', msg: '' };
+  const noReopen = !pubReopenOk(st);
+  if (act === 'reopen' && noReopen) return { kind: 'blocked', msg: PUBTX.noReopen };   // 2026-11-28 第二輪：畫面上不畫這顆鈕，這裡再擋一次
+  const c = pubCan(st.state, st.hasReview, noReopen);
+  if (!c.ok) return { kind: 'blocked', msg: c.msg };
+  if (act !== 'finalize' && !String(st.summary || '').trim()) return { kind: 'needSummary', msg: PUBTX.needSummary[act] };
+  return { kind: 'confirm', msg: PUBTX.ask[act] };
+}
+const pubHintText = (state, noReopen) => (state === 'finalized' ? PUBTX.finalized : noReopen ? PUBTX.waitingNR : PUBTX.hintWait);
+const gradeTagsHtml = (state, decision) => (state === 'finalized' ? ' <span class="pill ok">已定稿</span>' : '') + (decision && !(state === 'finalized' && decision === 'finalize') ? ` <span class="pill main">上次：${esc(DECISION[decision] || decision)}</span>` : '');
+// 2026-11-28 第三輪（負責文字的同事定）：送出後的提示照決定分三句，不再接「學生那邊：等他修改」「目前狀態：…」。ACT.publish 只呼叫這一支，它本身一字不動
+const PUBDONE = { return: '已退回修改，學生現在看得到你的話。', finalize: '已定稿，學生現在看得到。', reopen: '已讓學生重新問答，他現在看得到你的總評。' };
+const pubDoneText = (decision, state, label) => PUBDONE[decision] || nopqStateText(state, '') || label || '';   // 後端回了表上沒有的決定才走後面（防呆）
+function pubBarHtml(d, rv) {
+  const u = S.ui, c = pubCan(d.state, !!(rv && rv.id), !pubReopenOk(d)), ask = c.ok && u.pubAsk && u.pubAsk.key === u.key ? u.pubAsk.act : '', dis = c.ok ? '' : ' disabled';
+  return `<div class="hint" id="pub-bar"><div class="row"><button type="button" class="btn" data-act="pubTry" data-dec="return"${dis}>${esc(DECISION.return)}</button><button type="button" class="btn" data-act="pubTry" data-dec="finalize"${dis}>${esc(DECISION.finalize)}</button></div>
+    ${c.ok ? '' : `<div class="small" style="margin-top:6px">${esc(c.msg)}</div>`}${c.ok && !ask ? `<div class="muted small" style="margin-top:6px">${esc(PUBTX.sumNote)}</div>` : ''}
+    ${ask ? `<div style="margin-top:8px"><div>${esc(PUBTX.ask[ask])}</div><div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-act="pubGo" data-dec="${ask}">${esc(PUBTX.yes[ask])}</button><button type="button" class="btn sm ghost" data-act="pubNo">${esc(PUBTX.no)}</button></div></div>` : ''}</div>`;
+}
 const tableText = (v) => (Array.isArray(v) ? v.map((r) => [r.term || r[0] || '', r.subject || r[1] || '', r.score || r[2] || ''].join(',')).join('\n') : v || '');
 function editFor(key, val) {
   let hit = null; ((S.doc.review && S.doc.review.edits) || []).forEach((e) => { if (cellKeyOf(e) === key && e.afterText === val) hit = e; });
@@ -897,26 +964,27 @@ function toolsHtml(canEdit, rv) {
   let body = '';
   if (u.tool === 'edit') {
     const c = gradeCells().find((x) => x.key === u.editKey);
-    body = !canEdit ? '<div class="hint">現在不能改字（要在「學生寫稿中」或「待批改」）。</div>' : c ? `<h3>改「${esc(c.label)}」</h3><textarea data-in="editText" style="min-height:${c.key === '_free' ? 300 : 110}px">${esc(u.editText)}</textarea>
+    body = !canEdit ? '<div class="hint">現在不能改字（要在「寫稿中」或「待批改」）。</div>' : c ? `<h3>改「${esc(c.label)}」</h3><textarea data-in="editText" style="min-height:${c.key === '_free' ? 300 : 110}px">${esc(u.editText)}</textarea>
       <div class="muted small" id="edit-cnt">已 ${nlen(u.editText)} 字${c.limit ? '／≤' + c.limit + ' 字' : ''}</div><label class="f" for="edit-reason">改字理由（必填）</label><input type="text" id="edit-reason" data-in="editReason" maxlength="300" value="${esc(u.editReason)}">
-      <div class="row" style="margin-top:8px"><button class="btn" data-act="sendEdit">送出改字</button><button class="btn ghost" data-act="cancelEdit">取消</button></div>` : '<div class="hint">點左邊的一欄，就能改那一欄的字。改過的欄位會變黃底，你發佈後學生看得到。</div>';
+      <div class="row" style="margin-top:8px"><button class="btn" data-act="sendEdit">儲存改字</button><button class="btn ghost" data-act="cancelEdit">取消</button></div>` : '<div class="hint">點左邊的一欄，就能改那一欄的字。改過的欄位會變黃底，按〔退回修改〕或〔定稿〕之後，學生才看得到（N、O 另有〔重新問答〕，也是按了才看得到）。</div>';
   } else if (u.tool === 'comment') {
     body = !review ? '<div class="hint">學生把稿交來（待批改）後，才能寫逐句意見。</div>' : `<div class="hint" id="sel-box">${selBoxText()}</div>
       <label class="f" for="cm-issue">這句的問題（必填）</label><textarea id="cm-issue" data-in="cmIssue" maxlength="300" style="min-height:60px">${esc(u.cm.issue)}</textarea>
       <label class="f" for="cm-q">想問學生的（選填）</label><input type="text" id="cm-q" data-in="cmQ" maxlength="300" value="${esc(u.cm.question)}"><div style="margin-top:8px"><button class="btn sm" data-act="addCm">加入這則意見</button></div>
       <h3>逐句意見（${u.items.length}）</h3>${u.items.map((i, k) => `<div class="cm">${i.sectionKey ? '【' + esc(cellLabel(i.sectionKey, i.fieldKey)) + '】' : ''}<q>${esc(i.quote)}</q><div>${esc(i.issue)}</div>${i.question ? `<div class="muted">問：${esc(i.question)}</div>` : ''}<button class="btn sm warn" data-act="delCm" data-i="${k}">刪</button></div>`).join('') || '<div class="muted">還沒有。</div>'}
-      <button class="btn" data-act="saveCm">儲存逐句意見</button><div class="muted small">儲存會取代上一次存的整份意見；發佈前學生看不到。</div>`;
+      <button class="btn" data-act="saveCm">儲存逐句意見</button><div class="muted small">儲存會取代上一次存的整份意見；按〔退回修改〕或〔定稿〕之後，學生才看得到（N、O 另有〔重新問答〕，也是按了才看得到）。</div>`;
   } else {
-    body = !review ? '<div class="hint">學生把稿交來後才能發佈。</div>' : `<div class="muted small">學生送審：第 ${rv ? rv.round : 1} 輪</div><div class="row" style="margin:8px 0">${Object.entries(DECISION).map(([k, t]) => `<label><input type="radio" name="dec" value="${k}" data-in="decision" ${u.decision === k ? 'checked' : ''}> ${t}</label>`).join('')}</div>
-      <label class="f" for="sum">總評（退回、重新問答必填；定稿選填）</label><textarea id="sum" data-in="summary" maxlength="3000">${esc(u.summary)}</textarea><div style="margin-top:8px"><button class="btn" data-act="publish">發佈</button></div>`;
+    const re = pubReopenOk(d), pc = pubCan(d.state, !!(rv && rv.id), !re);   // 2026-11-28 用詞表 D 組：〔重新問答〕跟常駐鈕同一套：ACT.pubTry → 頁內確認 → ACT.pubGo → ACT.publish；不能重新問答的稿不畫
+    body = !review ? `<div class="hint">${esc(pubHintText(d.state, !re))}</div>` : `<label class="f" for="sum">${esc(re ? PUBTX.sumLabel : PUBTX.sumLabelNR)}</label><textarea id="sum" data-in="summary" maxlength="3000">${esc(u.summary)}</textarea>
+      ${re ? `<div class="muted small">${esc(PUBTX.sumTab)}</div><div style="margin-top:8px"><button type="button" class="btn ghost" data-act="pubTry" data-dec="reopen"${pc.ok ? '' : ' disabled'}>${esc(DECISION.reopen)}</button></div>` : ''}`;
   }
-  return `<div class="seg-tabs">${tab('edit', '直接改字')}${tab('comment', '逐句意見')}${tab('publish', '退回／重開／定稿')}</div>${body}`;
+  return `${pubBarHtml(d, rv)}<div class="seg-tabs">${tab('edit', '直接改字')}${tab('comment', '逐句意見')}${tab('publish', '總評')}</div>${body}`;
 }
 function gradeCard() {
   const d = S.doc, v = d.draft && d.draft.currentVersion; if (!v || !(gridSpec() || hasFree()) || !['draft_open', 'self_check_pending', 'review_pending', 'finalized'].includes(d.state)) return '';
   const canEdit = ['draft_open', 'review_pending'].includes(d.state), rv = d.review, sc = d.draft.selfCheck;
-  return `<div class="card ${d.state === 'review_pending' ? 'active' : ''}"><h2>批改頁｜第 ${v.versionNumber} 版（${esc(AUTHOR[v.authorType] || v.authorType)}寫的）${d.state === 'finalized' ? ' <span class="pill ok">已定稿</span>' : ''}${rv && rv.decision ? ` <span class="pill main">上次：${esc(DECISION[rv.decision] || rv.decision)}</span>` : ''}</h2>
-    ${rv && LOCAL_SERVER ? '<div class="row" style="margin:0 0 8px"><button class="btn sm ghost" data-act="dlReview">下載批改版 Word（含追蹤修訂與逐句意見）</button><span class="muted small">發佈前下載＝目前改到哪裡；學生要等你發佈後才下載得到。</span></div>' : ''}
+  return `<div class="card ${d.state === 'review_pending' ? 'active' : ''}"><h2>批改頁｜第 ${v.versionNumber} 版（${esc(AUTHOR[v.authorType] || v.authorType)}寫的）${gradeTagsHtml(d.state, rv && rv.decision)}</h2>
+    ${rv && LOCAL_SERVER ? '<div class="row" style="margin:0 0 8px"><button class="btn sm ghost" data-act="dlReview">下載批改版 Word（含追蹤修訂與逐句意見）</button><span class="muted small">現在下載＝目前改到哪裡；學生要等你按〔退回修改〕或〔定稿〕之後才下載得到（N、O 另有〔重新問答〕，也是按了才下載得到）。</span></div>' : ''}
     <div class="two"><div><h3 style="margin-top:0">原文</h3>${cellsHtml(S.ui.tool === 'edit' && canEdit)}</div><div>${toolsHtml(canEdit, rv)}
       ${sc && sc.status === 'done' ? `<h3>送出前檢查結果 <span class="badge ai">系統檢查的結果，你還沒看過</span></h3>${(sc.issues || []).map((i) => `<div class="issue">${i.sectionKey && i.sectionKey !== 'total' ? '【' + esc(cellLabel(i.sectionKey, i.fieldKey)) + '】' : ''}${esc(i.note || i.kind)}</div>`).join('') || '<div class="pill ok">沒有發現問題</div>'}` : ''}</div></div></div>`;
 }
@@ -959,17 +1027,31 @@ ACT.addCm = () => {
 };
 ACT.delCm = (el) => { S.ui.items.splice(+el.dataset.i, 1); renderDoc(); };
 ACT.saveCm = async (el) => {
-  const rv = S.doc.review; if (!rv) return toast('這篇還沒有送審。', true); el.disabled = true;
+  const rv = S.doc.review; if (!rv) return toast('這一篇學生還沒交來。', true); el.disabled = true;
   const r = await call('teacher_sentence_comments', { p_review_id: rv.id, p_items: S.ui.items.map((i) => ({ sectionKey: i.sectionKey, fieldKey: i.fieldKey, quote: i.quote, issue: i.issue, question: i.question || null })) });
-  if (!r.ok) { el.disabled = false; return; } await refreshDoc(); toast(`已儲存 ${r.count} 則逐句意見（發佈後學生才看得到）`);
+  if (!r.ok) { el.disabled = false; return; } await refreshDoc(); toast(`已儲存 ${r.count} 則逐句意見（按〔退回修改〕或〔定稿〕之後，學生才看得到）`);
 };
 IN.decision = (el) => { S.ui.decision = el.value; }; IN.summary = (el) => { S.ui.summary = el.value; };
 ACT.publish = async (el) => {
   const u = S.ui, rv = S.doc.review; if (!u.decision) return toast('先選：退回修改、重新問答或定稿。', true);
   if (u.decision !== 'finalize' && !u.summary.trim()) return toast('退回或重新問答要寫總評。', true);
   el.disabled = true; const r = await call('teacher_publish_review', { p_review_id: rv.id, p_decision: u.decision, p_summary: u.summary.trim() || null }); if (!r.ok) { el.disabled = false; return; }
-  await refreshDoc(); toast(`已發佈：${DECISION[r.decision]}，目前狀態：${S.doc.stateLabel}`);
+  await refreshDoc(); toast(pubDoneText(r.decision, S.doc.state, S.doc.stateLabel));
 };
+// 常駐鈕（退回修改、定稿）與「總評」分頁的〔重新問答〕：判斷交給 pubGate；真的發出去一律走上面的 ACT.publish（先把 S.ui.decision 設成該鈕的動作，總評與檢查都照 ACT.publish 原樣再驗一次）
+ACT.pubTry = (el) => {
+  const u = S.ui, d = S.doc, act = el.dataset.dec, g = pubGate(act, { state: d.state, nopqType: d.nopqType, hasReview: !!(d.review && d.review.id), summary: u.summary });
+  if (g.kind === 'blocked') return toast(g.msg || '現在不能做這個動作。', true);
+  if (g.kind === 'needSummary') { u.tool = 'publish'; u.decision = act; u.pubAsk = null; renderDoc(); const t = $('sum'); if (t) t.focus(); return toast(g.msg, true); }
+  u.pubAsk = { act: act, key: u.key }; renderDoc();
+};
+ACT.pubGo = async (el) => {
+  const sumEl = $('sum'); if (sumEl) S.ui.summary = sumEl.value;   // 2026-11-28：確定時以「總評」框裡的字為準（平常 IN.summary 已同步，這裡再對一次）
+  const u = S.ui, d = S.doc, act = el.dataset.dec, g = pubGate(act, { state: d.state, nopqType: d.nopqType, hasReview: !!(d.review && d.review.id), summary: u.summary });
+  if (g.kind !== 'confirm') { u.pubAsk = null; return ACT.pubTry(el); }
+  u.decision = act; u.pubAsk = null; await ACT.publish(el);
+};
+ACT.pubNo = () => { S.ui.pubAsk = null; renderDoc(); };
 // 2026-11-12 楊老師試用回饋 階段 1②（D6）：版本紀錄每一版可以點開看、挑兩版並排比（設回只有學生端；老師要改字用上面的批改頁）。
 // 讀一版全文用 get_draft_version（28m）；比對用學生頁同一支 ../app/text_diff.js。
 document.addEventListener('toggle', (ev) => { if (ev.target.id === 'ver-card' && S.ui) S.ui.verOpen = ev.target.open; }, true);

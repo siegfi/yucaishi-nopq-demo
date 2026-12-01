@@ -34,6 +34,7 @@ async function viewMine() {
   setTab('mine'); view(loading); const my = S.rt;
   const h = await call('me_home'); if (!h.ok || my !== S.rt) return; S.home = h;
   if (!S.mine) mineInit();
+  S.mine.lastSavedId = null;
   if (await invLoad() && my === S.rt) { renderMine(); return; }   // 2026-11-08 W3：後端有盤點函式就用盤點頁；沒有（還沒套 28g 第二批）就走下面舊的兩題問答
   if (my !== S.rt) return;
   const scan = (h.journey || {}).scan;
@@ -63,7 +64,7 @@ function qBlock(n) {
   if (q === 'file' && !LOCAL_SERVER) body = '<div class="muted small">這個版本先不開放丟檔案，請改用「貼文字」。</div>';
   else if (q === 'file') body = `${typeSel}<div class="drop" data-n="${n}"><label class="f" for="file${n}" style="margin-top:0">把檔案拖到這裡，或按下面選檔案（可以一次選幾個；Word、PDF、文字檔都可以）</label><input type="file" id="file${n}" data-in="file" data-n="${n}" multiple accept=".docx,.pdf,.txt,.md" ${busy ? 'disabled' : ''}></div>`;
   else if (q === 'text') body = `${typeSel}<label class="f" for="text${n}">把文字貼在這裡</label><textarea id="text${n}" class="big" data-in="mtext" data-n="${n}" maxlength="60000" placeholder="直接貼上來就好">${esc(m['text' + n])}</textarea>
-    <div style="margin-top:6px"><button type="button" class="btn" data-act="saveText" data-n="${n}" ${busy ? 'disabled' : ''}>存下來</button></div>`;
+    <div style="margin-top:6px"><button type="button" class="btn" data-act="saveText" data-n="${n}" ${busy ? 'disabled' : ''}>儲存</button></div>`;
   const btn = (v, t) => `<button type="button" class="btn ${q === v ? 'on' : 'ghost'}" data-act="qpick" data-n="${n}" data-v="${v}">${t}</button>`;
   return `<div class="card ${q ? '' : 'active'}"><p style="margin:0 0 6px"><b>${esc(ask)}</b></p>
     <div class="choice">${LOCAL_SERVER ? btn('file', '丟檔案') : ''}${btn('text', '貼文字')}${btn('none', '沒有')}</div>
@@ -87,7 +88,7 @@ function submitBlock() {
     + m.drafts.map((f, i) => (f.type === 'P' || f.type === 'Q' || !(f.len > 0)) ? `<div class="pt"><b>${esc(f.name)}</b> <div class="muted small">${f.len > 0 ? '這份是 ' + esc(f.type) + ' 的稿，先收著，寫到那一篇再交給老師。' : '這個檔案沒有讀到文字，交不出去。請回上一步改用「貼文字」。'}</div></div>` : `<div class="pt"><b>${esc(f.name)}</b> <span class="muted small">約 ${f.len} 字</span>
       <select data-in="dpick" data-i="${i}" aria-label="這份稿是哪一篇" style="margin-top:6px">${docs.map((d) => `<option value="${esc(d.caseDocId)}" ${pickedDoc(i) === d.caseDocId ? 'selected' : ''}>${esc(docTitle(d))}</option>`).join('')}</select>
       <div style="margin-top:8px"><button type="button" class="btn" data-act="subDraft" data-i="${i}" ${docs.length ? '' : 'disabled'}>交給老師</button></div></div>`).join('')
-    + (docs.length ? '' : '<div class="hint">現在沒有可以接這份稿的文件。請聯絡育才仕。</div>') + '</div>';
+    + (docs.length ? '' : '<div class="hint">現在沒有可以接這份稿的那一篇。請聯絡育才仕。</div>') + '</div>';
 }
 const matRow = (it) => `<div class="pt"><b>${esc(it.title)}</b> <span class="muted small">${esc(it.when || '')}</span><div>${esc(it.what || '')}</div>${it.result ? `<div class="muted small">結果：${esc(it.result)}</div>` : ''}</div>`;
 // 盤點寫有學習歷程、但實際一個檔案也沒有（示範資料的舊盤點就是這樣）：不給灰掉的「請老師讀一下」，直接請他回去丟
@@ -165,14 +166,14 @@ async function uploadMany(n, files) {
 ACT.saveText = async (el) => {
   const m = S.mine, n = +el.dataset.n, draft = n === 1, text = (m['text' + n] || '').trim();
   if (!text) { toast('先貼一點文字再存。', true); return; }
-  m.busy = 'q' + n; m.msg = '存起來中…'; renderMine();
+  m.busy = 'q' + n; m.msg = '儲存中…'; renderMine();
   let r;
   try {
     r = await call('upload_register', { p_kind: draft ? 'draft' : 'portfolio', p_nopq_type: draft ? m.dtype : null, p_file_name: 'pasted.txt', p_mime: 'text/plain',
       p_size: new Blob([text]).size, p_storage_key: `${S.uid}/pasted/${Date.now()}.txt`, p_text: text });
   } catch (e) { r = { ok: false }; }
   m.busy = ''; m.msg = '';
-  if (r.ok) { const list = draft ? m.drafts : m.mats; list.push({ id: r.fileAssetId, name: `貼上的文字 ${list.length + 1}`, len: r.textLength || nlen(text), hint: '', type: draft ? m.dtype : '' }); m['text' + n] = ''; toast('存好了。'); }
+  if (r.ok) { const list = draft ? m.drafts : m.mats; list.push({ id: r.fileAssetId, name: `貼上的文字 ${list.length + 1}`, len: r.textLength || nlen(text), hint: '', type: draft ? m.dtype : '' }); m['text' + n] = ''; toast('已儲存。'); }
   mineSave(); renderMine();
 };
 ACT.scan = async (el) => {
@@ -221,13 +222,13 @@ ACT.runParse = () => runParse();
 // ══ 2026-11-08 owner 試用回饋 #2（架構稿 W3）：「我的東西」＝盤點學習歷程，四類逐類看：上傳已有的、在這裡補寫、交給老師看 ══
 // 後端（28g §6）：my_inventory、set_inventory_item、submit_material_review。沒有這幾支時 invLoad 回 false，頁面退回舊的兩題問答。
 const INV_KINDS = [
-  { k: 'courseRecord', name: '修課紀錄', tip: '成績單、學校系統的修課紀錄（截圖或 PDF），高一、高二的也放進來。老師參考用。', write: false, review: false },
-  { k: 'courseResult', name: '課程學習成果', tip: '課堂報告、實作、作品。學校系統裡有的、以前做的都可以放進來；還沒放上去的，可以在這裡補寫。寫好可以交給老師看。', write: true, review: true },
-  { k: 'diverse', name: '多元表現', tip: '社團、競賽、志工、檢定、自主學習。以前的紀錄也可以放進來，或在這裡補寫；寫好交給老師看。', write: true, review: true },
-  { k: 'statement', name: '綜整心得與學習歷程自述（N、O、P、Q）', tip: '已經寫好的 N、O、P、Q 稿上傳在這裡，再交給老師改；還沒寫的到「撰寫NOPQ」那一頁寫。', write: false, review: false },
+  { k: 'courseRecord', name: '修課紀錄', tip: LOCAL_SERVER ? '成績單、學校系統的修課紀錄（截圖或 PDF），高一、高二的也放進來。老師參考用。' : '把學校系統的修課紀錄文字貼上來，高一、高二的也放。', write: false, review: false },
+  { k: 'courseResult', name: '課程學習成果', tip: '課堂報告、實作、作品。學校系統裡有的、以前做的都可以放進來；還沒放上去的，可以在這裡補寫。寫好可以交給老師。', write: true, review: true },
+  { k: 'diverse', name: '多元表現', tip: '社團、競賽、志工、檢定、自主學習。以前的紀錄也可以放進來，或在這裡補寫；寫好交給老師。', write: true, review: true },
+  { k: 'statement', name: '綜整心得與學習歷程自述（N、O、P、Q）', tip: '已經寫好的 N、O、P、Q 稿上傳在這裡，再交給老師；還沒寫的到「撰寫NOPQ」那一頁寫。', write: false, review: false },
 ];
 const INV_NAME = Object.fromEntries(INV_KINDS.map((x) => [x.k, x.name]));
-const REV_TEXT = { pending: '等老師看', replied: '老師回了', needMore: '老師請你補一下', withdrawn: '你收回了' };
+const REV_TEXT = { pending: '等老師', replied: '老師回了', needMore: '老師請你補一下', withdrawn: '你收回了' };
 function invNorm(r) {   // 後端回傳可能是 items 陣列（每筆帶 kind）或依類別分組；這裡一律整理成 {類別: [項目]}，沒分類的放 '_none'
   const out = { _none: [] }; INV_KINDS.forEach((x) => { out[x.k] = []; });
   const one = (it) => {
@@ -260,17 +261,17 @@ async function invLoad() {
 const invDocs = (type) => ((S.home || {}).docs || []).filter((d) => ['warmup', 'interviewing', 'draft_open'].includes(d.state) && (!type || d.nopqType === DOC_TYPE_OF[type]) && d.inWishlist !== false && d.nopqType !== 'X_extraWriting');
 // 2026-11-12 楊老師試用回饋 階段 1①（D4、D5）：每一筆可以改（標題、文字）、換一份、收起來（不真刪，最下面「收起來的」拿得回來）；
 // 交給老師之後、老師還沒回之前不能改、不能收起，但可以「收回」；老師回了之後可以改，改完再交＝新的一輪。後端沒有 28m（清單沒有 canEdit）就不出這幾顆。
-const REV_HINT = { pending: '等老師看的時候不能改、不能收起；要改先按「收回」。', needMore: '老師請你補一下：按「改」補好，再按「補好了，再交給老師看」（算新的一輪）。',
-  replied: '老師回過了，還想改可以按「改」，改完再交給老師看算新的一輪。', withdrawn: '你收回了，可以改，改好再交給老師看（算新的一輪）。' };
+const REV_HINT = { pending: '等老師的時候不能改、不能收起；要改先按「收回」。', needMore: '老師請你補一下：按「改」補好，再按「再交給老師」（算新的一輪）。',
+  replied: '老師回過了，還想改可以按「改」，改完再交給老師算新的一輪。', withdrawn: '你收回了，可以改，改好再交給老師（算新的一輪）。' };
 // 2026-11-13 第 34 條（USER 原話「歷史性的紀錄，沒有可以編輯跟上傳修改的地方，這個地方要改」）：後端有 28o 時，等老師看的那一份也能改、換一份（上傳新的檔或貼上新的），
 // 改了老師那邊看得到「學生交出後又改過」；收起來仍要先收回（不能把老師正在看的那一份藏起來）。這一條取代 11-12 照 D4 預設做的「等老師看時只能收回」。
 const REV_HINT_O = { pending: '交給老師之後也可以改、換一份；改了老師那邊會看到「交出後又改過」，不用再交一次。不想給老師看了，按「收回」。' };
 const srcName = (it) => (it.self ? '在這裡補寫' : it.fileName === 'pasted.txt' ? '貼上的' : '上傳的檔');
 // 這一份到哪一步（總清單與每一筆共用）：[字, pill 樣式]
 function invStep(it, kd) {
-  if (it.submittedDocId) return ['已交進撰寫NOPQ', 'ok'];
+  if (it.submittedDocId) { const hd = ((S.home || {}).docs || []).find((d) => d.caseDocId === it.submittedDocId); return ['已放進「' + (hd ? docTitle(hd) : DOC_SHORT[it.type] || '撰寫NOPQ') + '」', 'ok']; }   // 2026-11-28 用詞表 A 組：寫那一篇的名字（原：已交進撰寫NOPQ）
   const rv = it.rv; if (rv) return [REV_TEXT[rv.status] || rv.status, rv.status === 'needMore' ? 'warn' : rv.status === 'replied' ? 'ok' : rv.status === 'pending' ? 'main' : ''];
-  return kd.review ? ['還沒交老師看', ''] : ['放進來了', ''];
+  return kd.review ? ['還沒交給老師', ''] : ['放進來了', ''];
 }
 function invItem(it, kd) {
   const m = invMine(), rv = it.rv, canRev = kd.review && !(rv && rv.status === 'pending') && it.canSubmit !== false, has28m = it.canEdit !== undefined, has28o = it.edited !== undefined;
@@ -280,16 +281,20 @@ function invItem(it, kd) {
   const acts = has28m ? `<div class="row" style="margin-top:6px"><button type="button" class="btn sm ${rv && rv.status === 'pending' && has28o ? '' : 'ghost'}" data-act="invEdit" data-id="${esc(it.id)}">${it.canEdit || it.submittedDocId ? '改' : '看全文'}</button>
       ${canSwap ? `<button type="button" class="btn sm ghost" data-act="invSwapOpen" data-id="${esc(it.id)}">換一份</button>` : ''}${it.canHide ? `<button type="button" class="btn sm ghost" data-act="invHide" data-id="${esc(it.id)}">收起來</button>` : ''}
       ${it.canWithdraw ? `<button type="button" class="btn sm warn" data-act="invWithdraw" data-id="${esc(it.id)}">收回</button>` : ''}</div>` : '';
-  const hint = has28m ? (it.submittedDocId && !it.canWithdraw ? '這份稿已經交進「撰寫NOPQ」的那一篇，內容請到「撰寫NOPQ」改那一篇；這裡可以改標題、換一份或收起來。' : rv ? (has28o && REV_HINT_O[rv.status]) || REV_HINT[rv.status] || '' : '') : '';
+  const hint = has28m ? (it.submittedDocId && !it.canWithdraw ? '這份稿已經放進「撰寫NOPQ」的那一篇，內容請到「撰寫NOPQ」改那一篇；這裡可以改標題、換一份或收起來。' : rv ? (has28o && REV_HINT_O[rv.status]) || REV_HINT[rv.status] || '' : '') : '';
   const prev = String(it.preview || '');
   return `<div class="pt invitem" id="inv-it-${esc(it.id)}"><div class="row spread"><b>${esc(it.name)}</b><span><span class="pill ${step[1]}">${esc(step[0])}</span>${it.edited ? '<span class="pill warn">交出後又改過</span>' : ''}</span></div>
     <div class="muted small">${esc(srcName(it))}${it.type ? '｜' + esc(it.type) : ''}${it.at ? '｜' + esc(mdOf(it.at)) + ' 放進來' : ''}</div>
-    ${prev ? `<div class="small invsumm"><span class="muted">摘要：</span>${esc(prev.replace(/\s+/g, ' ').slice(0, 120))}${prev.length > 120 ? '…' : ''}</div>` : '<div class="small" style="color:var(--warn)">這份沒有讀到文字（可能是掃描檔或圖片），老師看得到檔案，但系統讀不到內容。</div>'}
+    ${prev ? `<div class="small invsumm"><span class="muted">摘要：</span>${esc(prev.replace(/\s+/g, ' ').slice(0, 120))}${prev.length > 120 ? '…' : ''}</div>` : '<div class="small" style="color:var(--warn)">這一份沒有讀到文字，老師也看不到內容。請改用貼文字。</div>'}
     ${it.replaces ? '<div class="muted small">這份是換上來的新的一份（舊的在最下面「收起來的」）。</div>' : ''}
-    ${rv && rv.note ? `<div class="cm">老師：${esc(rv.note)}</div>` : ''}${hint ? `<div class="muted small" style="margin-top:4px">${esc(hint)}</div>` : ''}
+    ${rv && rv.note ? `<div class="cm">老師：${esc(rv.note)}</div>` : ''}${hint ? `<div class="muted small" style="margin-top:4px">${esc(hint)}</div>` : ''}${invSaveHint(it, kd)}
     ${acts}${ed ? invEditHtml(it, ed) : ''}${sw ? invSwapHtml(it, kd, sw) : ''}
-    ${canRev ? `<div style="margin-top:6px"><button type="button" class="btn sm ${rv && rv.status === 'needMore' ? '' : 'ghost'}" data-act="invReview" data-id="${esc(it.id)}">${rv && rv.status === 'needMore' ? '補好了，再交給老師看' : rv && rv.status === 'withdrawn' ? '再交給老師看' : '交給老師看'}</button></div>` : ''}
-    ${kd.k === 'statement' ? (docs.length ? `<div class="row" style="margin-top:6px"><select data-in="invDoc" data-id="${esc(it.id)}" aria-label="這份稿是哪一篇">${docs.map((d) => `<option value="${esc(d.caseDocId)}" ${S.mine.invPick[it.id] === d.caseDocId ? 'selected' : ''}>${esc(docTitle(d))}</option>`).join('')}</select><button type="button" class="btn sm" data-act="invSubmitDraft" data-id="${esc(it.id)}">交給老師改</button></div>` : '<div class="muted small" style="margin-top:6px">現在沒有可以接這份稿的那一篇（可能已經交了或定稿了），到「撰寫NOPQ」看看。</div>') : ''}</div>`;
+    ${canRev ? `<div style="margin-top:6px"><button type="button" class="btn sm ${rv && rv.status === 'needMore' ? '' : 'ghost'}" data-act="invReview" data-id="${esc(it.id)}">${rv && rv.status === 'needMore' ? '再交給老師' : rv && rv.status === 'withdrawn' ? '再交給老師' : '交給老師'}</button></div>` : ''}
+    ${kd.k === 'statement' ? (docs.length ? `<div class="row" style="margin-top:6px"><select data-in="invDoc" data-id="${esc(it.id)}" aria-label="這份稿是哪一篇">${docs.map((d) => `<option value="${esc(d.caseDocId)}" ${S.mine.invPick[it.id] === d.caseDocId ? 'selected' : ''}>${esc(docTitle(d))}</option>`).join('')}</select><button type="button" class="btn sm" data-act="invSubmitDraft" data-id="${esc(it.id)}">交給老師</button></div>` : '<div class="muted small" style="margin-top:6px">現在沒有可以接這份稿的那一篇（可能已經交了或已定稿），到「撰寫NOPQ」看看。</div>') : ''}</div>`;
+}
+function invSaveHint(it, kd) {
+  const m = invMine();
+  return m.lastSavedId === it.id && kd.review && !it.rv && !it.submittedDocId ? `<div class="hint" id="inv-save-hint-${esc(it.id)}" style="margin-top:6px">老師還沒收到。按「交給老師」，老師才會收到。<button type="button" class="btn sm" data-act="invReview" data-id="${esc(it.id)}">交給老師</button></div>` : '';
 }
 function invKindCard(kd) {
   const m = S.mine, list = m.inv[kd.k] || [], open = m.invWrite === kd.k, busy = m.busy === 'inv:' + kd.k;
@@ -303,7 +308,7 @@ function invKindCard(kd) {
       ${kd.k === 'statement' ? '<a class="btn ghost sm" href="#/write">還沒寫：到「撰寫NOPQ」</a>' : ''}</div>
     ${open ? `<label class="f" for="inv-title-${kd.k}">一句話標題</label><input type="text" id="inv-title-${kd.k}" data-in="invTitle" data-k="${kd.k}" maxlength="60" value="${esc(m.invTitle[kd.k] || '')}" placeholder="${kd.k === 'statement' ? '例：N 第一次寫的稿（高三上）' : kd.k === 'courseRecord' ? '例：高一到高二上修課紀錄' : '例：高二上 物理專題：水火箭'}">
       <label class="f" for="inv-text-${kd.k}">內容</label><textarea id="inv-text-${kd.k}" class="big" data-in="invText" data-k="${kd.k}" maxlength="20000" placeholder="${kd.write ? '做了什麼、怎麼做、結果怎樣、學到什麼' : '把文字貼上來，或按下面「用檔案帶入」'}">${esc(m.invText[kd.k] || '')}</textarea>
-      <div style="margin-top:6px"><button type="button" class="btn" data-act="invSaveText" data-k="${kd.k}">存下來</button></div>` : ''}
+      <div style="margin-top:6px"><button type="button" class="btn" data-act="invSaveText" data-k="${kd.k}">儲存</button></div>` : ''}
     ${busy ? `<div class="hint"><span class="spin"></span>${esc(m.msg || '處理中…')}</div>` : ''}</div>`;
 }
 // 2026-11-13 第 33 條（USER 原話「你要有個總清單去盤點確認一下目前的狀況」「每一個項目都要有個列表與摘要。比如說，多元表現摘要。然後歷史的可以丟進去，以及修改存檔」）：
@@ -327,7 +332,7 @@ function invSumHtml() {
   const total = INV_KINDS.reduce((a, kd) => a + (inv[kd.k] || []).length, 0);
   return `<div class="card active"><h2>我的學習歷程</h2><p style="margin:0 0 8px">這裡列出你放進來的所有資料。共 ${total} 份${none.length ? `，另有 ${none.length} 份還沒分類` : ''}${hid.length ? `，收起來的 ${hid.length} 份` : ''}。點一類跳過去看。</p>
     <div class="invsums">${INV_KINDS.map(row).join('')}</div>
-    <p class="muted small" style="margin:8px 0 0">高一、高二的作品、紀錄、寫過的稿都可以放進來。放進來的每一份都可以按「改」，交給老師之後也能改。課程學習成果和多元表現寫好後，可以交給老師看。N、O、P、Q 的稿在最下面交給老師改。</p></div>`;
+    <p class="muted small" style="margin:8px 0 0">高一、高二的作品、紀錄、寫過的稿都可以放進來。放進來的每一份都可以按「改」，交給老師之後也能改。課程學習成果和多元表現寫好後，可以交給老師。N、O、P、Q 的稿在最下面交給老師。</p></div>`;
 }
 ACT.invJump = (el) => { const c = $('inv-' + el.dataset.k); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 function invHtml() { return S.mine.official ? invHtml3() : invHtmlOld(); }   // 11-21 第三步：後端有 28v 才換新版面
@@ -346,7 +351,7 @@ function invHtmlOld() {
 }
 const invMine = () => { const m = S.mine; m.invTitle = m.invTitle || {}; m.invText = m.invText || {}; m.invPick = m.invPick || {}; m.invType = m.invType || 'N'; return m; };
 // ── 2026-11-12 階段 1①：改、換一份、收起來、收回、拿回來（28m）──
-const RV_ROUND = { pending: '等老師看', replied: '老師回了', needMore: '老師請你補', withdrawn: '你收回了' };
+const RV_ROUND = { pending: '等老師', replied: '老師回了', needMore: '老師請你補一下', withdrawn: '你收回了' };
 function invEditHtml(it, ed) {
   if (ed.loading) return '<div class="hint" style="margin-top:8px"><span class="spin"></span>讀全文中…</div>';
   const canText = ed.item.canEdit, canTitle = ed.item.canEdit || ed.item.submittedDocId;
@@ -355,7 +360,7 @@ function invEditHtml(it, ed) {
     ${canTitle ? `<label class="f" for="ie-title-${esc(it.id)}" style="margin-top:0">標題</label><input type="text" id="ie-title-${esc(it.id)}" data-in="invEditTitle" maxlength="100" value="${esc(ed.title)}">` : `<b>${esc(ed.title || it.name)}</b>`}
     ${canText ? `<label class="f" for="ie-text-${esc(it.id)}">內容${it.self ? '' : '（老師看到的是這裡的字；原本的檔案不會跟著改）'}</label><textarea id="ie-text-${esc(it.id)}" class="big" data-in="invEditText" data-id="${esc(it.id)}" maxlength="60000">${esc(ed.text)}</textarea>`
       : `<div class="cell" style="margin-top:6px"><div class="ro" style="white-space:pre-wrap">${esc(ed.text) || '（沒有讀到文字）'}</div></div>`}
-    <div class="row" style="margin-top:8px">${canTitle ? '<button type="button" class="btn sm" data-act="invEditSave">存下來</button>' : ''}<button type="button" class="btn sm ghost" data-act="invEditCancel">${canTitle ? '取消' : '收起'}</button></div>
+    <div class="row" style="margin-top:8px">${canTitle ? '<button type="button" class="btn sm" data-act="invEditSave">儲存</button>' : ''}<button type="button" class="btn sm ghost" data-act="invEditCancel">${canTitle ? '取消' : '收起'}</button></div>
     ${rounds ? `<div style="margin-top:8px"><div class="muted small">交給老師的紀錄</div>${rounds}</div>` : ''}</div>`;
 }
 function invSwapHtml(it, kd, sw) {
@@ -389,7 +394,7 @@ ACT.invEditSave = async (el) => {
   const r = await call('update_inventory_item', { p_file_asset_id: ed.id, p_title: ed.title, p_text: ed.item.canEdit ? ed.text : null });
   if (!r.ok) { el.disabled = false; return; }
   keepClear('mine:edit:' + ed.id); m.invEdit = null;
-  toast(!ed.item.canEdit ? '標題改好了。' : ed.item.canWithdraw ? '改好了。老師看到的是改過的內容，也會看到你交出後又改過，不用再交一次。' : '改好了。要老師再看，按「交給老師看」（算新的一輪）。');   // 11-13 第 34 條：等老師看時改
+  toast(!ed.item.canEdit ? '標題改好了。' : ed.item.canWithdraw ? '改好了。老師看到的是改過的內容，也會看到你交出後又改過，不用再交一次。' : '改好了。要老師再看，按「交給老師」（算新的一輪）。');   // 11-13 第 34 條：等老師看時改
   await invLoad(); renderMine();
 };
 ACT.invSwapOpen = (el) => { const m = invMine(), id = el.dataset.id; m.invEdit = null; m.invSwap = m.invSwap && m.invSwap.id === id ? null : { id, text: '' }; renderMine(); };
@@ -437,7 +442,7 @@ ACT.invHide = async (el) => {
 };
 ACT.invUnhide = async (el) => { el.disabled = true; const r = await call('inventory_hide', { p_file_asset_id: el.dataset.id, p_hide: false }); if (!r.ok) { el.disabled = false; return; } toast('拿回來了。'); await invLoad(); renderMine(); };
 ACT.invWithdraw = async (el) => {
-  if (!window.confirm('收回之後，老師就不用看這一份了。改好可以再交給老師看（算新的一輪）。要收回嗎？')) return;
+  if (!window.confirm('收回之後，老師就不用看這一份了。改好可以再交給老師（算新的一輪）。要收回嗎？')) return;
   el.disabled = true; const r = await call('withdraw_material_review', { p_file_asset_id: el.dataset.id });
   if (!r.ok) { el.disabled = false; return; } toast('收回了，現在可以改。'); await invLoad(); renderMine();
 };
@@ -448,7 +453,7 @@ IN.invDoc = (el) => { invMine().invPick[el.dataset.id] = el.value; };
 ACT.invWriteToggle = (el) => { const m = invMine(); m.invWrite = m.invWrite === el.dataset.k ? null : el.dataset.k; renderMine(); };
 async function invTag(id, kind, title, self) {
   const r = await call('set_inventory_item', { p_file_asset_id: id, p_kind: kind, p_title: title ? String(title).slice(0, 100) : null, p_self_written: !!self }, { quiet: true });
-  if (!r.ok) toast('檔案存了，但分類沒有存成功，等一下在「還沒分類的」再選一次。', true);
+  if (!r.ok) toast('檔案已儲存，但分類沒有儲存成功，等一下在「還沒分類的」再選一次。', true);
 }
 IN.invFile = async (el) => {
   const m = invMine(), k = el.dataset.k, files = Array.from(el.files || []); if (!files.length) return;
@@ -464,24 +469,25 @@ IN.invFile = async (el) => {
 ACT.invSaveText = async (el) => {
   const m = invMine(), k = el.dataset.k, text = (m.invText[k] || '').trim(), title = (m.invTitle[k] || '').trim();
   if (!text) { toast('先寫一點再存。', true); return; }
-  m.busy = 'inv:' + k; m.msg = '存起來中…'; renderMine();
+  m.busy = 'inv:' + k; m.msg = '儲存中…'; renderMine();
   let r;
   try {
     r = await call('upload_register', { p_kind: k === 'statement' ? 'draft' : 'portfolio', p_nopq_type: k === 'statement' ? m.invType : null, p_file_name: 'pasted.txt', p_mime: 'text/plain',
       p_size: new Blob([text]).size, p_storage_key: `${S.uid}/pasted/${Date.now()}.txt`, p_text: text });
   } catch (e) { r = { ok: false }; }
   if (r.ok) {
-    await invTag(r.fileAssetId, k, title || text.slice(0, 20), !!(INV_KINDS.find((x) => x.k === k) || {}).write); m.invText[k] = ''; m.invTitle[k] = ''; m.invWrite = null; keepClear('mine:inv:' + k); toast('存好了。');
+    await invTag(r.fileAssetId, k, title || text.slice(0, 20), !!(INV_KINDS.find((x) => x.k === k) || {}).write); m.invText[k] = ''; m.invTitle[k] = ''; m.invWrite = null; m.lastSavedId = r.fileAssetId; keepClear('mine:inv:' + k); toast('已儲存。');
     if (m.official && k === 'courseRecord') await call('set_inventory_code', { p_file_asset_id: r.fileAssetId, p_kind: 'courseRecord', p_code: null }, { quiet: true }).catch(() => null);   // 11-21：修課紀錄只有 A
     else if (m.official && (k === 'courseResult' || k === 'diverse')) m.tag = { id: r.fileAssetId, kind: k, step: 2 };   // 11-21 畫面②：放進來接著問代碼（不確定可以先這樣）
   }
   m.busy = ''; m.msg = ''; await invLoad(); renderMine();
+  if (r.ok) { const hint = $('inv-save-hint-' + r.fileAssetId); if (hint && hint.scrollIntoView) hint.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 };
 IN.invKind = async (el) => { if (!el.value) return; await invTag(el.dataset.id, el.value, null, false); await invLoad(); renderMine(); };
 ACT.invReview = async (el) => {
   el.disabled = true;
   const r = await call('submit_material_review', { p_file_asset_id: el.dataset.id, p_note: null });
-  if (r.ok) { toast('交給老師了，老師看完會在這裡回你。'); await invLoad(); renderMine(); } else el.disabled = false;
+  if (r.ok) { const m = invMine(); if (m.lastSavedId === el.dataset.id) m.lastSavedId = null; toast('交給老師了，老師看完會在這裡回你。'); await invLoad(); renderMine(); } else el.disabled = false;
 };
 ACT.invSubmitDraft = async (el) => {
   const m = invMine(), id = el.dataset.id, it = (m.inv.statement || []).find((x) => String(x.id) === id); if (!it) return;
@@ -548,7 +554,7 @@ function invRow3(it, kd) {
       ${it.code ? `<div class="muted small">${esc(codeName)}</div>` : ` <span class="pill warn">${esc(W3().noCode)}</span>`}
       ${it.code && it.codeBy === 'teacher' ? ` <span class="pill">${esc(f3('miByTeacher', { t: tName3() }))}</span>` : ''}</span>
     <span class="pbtns">${kd.k !== 'courseRecord' ? `<button type="button" class="btn sm ghost" data-act="invTagOpen" data-id="${esc(it.id)}">${esc(W3().miTagBtn)}</button>` : ''}</span>
-    ${open ? invTagHtml(it) : ''}
+    ${open ? invTagHtml(it) : ''}${invSaveHint(it, kd)}
     <details class="more"><summary>${esc(W3().miMore)}</summary>${invItem(it, kd)}</details></div>`;
 }
 // 畫面②：先選大類（三顆），再選代碼（那一大類的幾顆＋「我不確定，先這樣」）；修課紀錄直接是 A
@@ -577,15 +583,15 @@ function invGroup3(kd, title, limitG) {
     + `<div class="row" style="margin-top:6px"><button type="button" class="btn ghost sm" data-act="invWriteToggle" data-k="${kd.k}">${esc(open ? '收起' : W.miPut)}</button></div>`
     + (open ? `<label class="f" for="inv-title-${kd.k}">一句話標題</label><input type="text" id="inv-title-${kd.k}" data-in="invTitle" data-k="${kd.k}" maxlength="60" value="${esc(m.invTitle[kd.k] || '')}" placeholder="${kd.k === 'courseRecord' ? '例：高一到高二上修課紀錄' : '例：高二上 物理專題：水火箭'}">
       <label class="f" for="inv-text-${kd.k}">內容</label><textarea id="inv-text-${kd.k}" class="big" data-in="invText" data-k="${kd.k}" maxlength="20000" placeholder="把學校系統裡那一件的內容貼上來，或按下面「用檔案帶入」">${esc(m.invText[kd.k] || '')}</textarea>
-      <div style="margin-top:6px"><button type="button" class="btn" data-act="invSaveText" data-k="${kd.k}">存下來</button></div>` : '')
+      <div style="margin-top:6px"><button type="button" class="btn" data-act="invSaveText" data-k="${kd.k}">儲存</button></div>` : '')
     + (m.busy === 'inv:' + kd.k ? `<div class="hint"><span class="spin"></span>${esc(m.msg || '處理中…')}</div>` : '');
 }
 function invBottom3() {
   const m = S.mine, W = W3(), off = m.official, docs = (S.home || {}).docs || [], w = m.wish, st = m.inv.statement || [];
-  const stateOf = (d) => `<span class="pill">${esc(d ? stepOf(d.state)[0] : W.miNotStarted)}</span>`;   // 2026-11-25 第 1 批 N10-12：跟撰寫NOPQ 同一套狀態字（原：後端的 stateLabel）
-  const noteOf = (d) => { const n = d ? stepOf(d.state)[2] : ''; return n ? `<div class="muted small">${esc(n)}</div>` : ''; };   // 有一題等你回答／題目出來了／回覆出來了
+  const stateOf = (d) => `<span class="pill">${esc(d ? stepOf(d)[0] : W.miNotStarted)}</span>`;   // 2026-11-25 第 1 批 N10-12：跟撰寫NOPQ 同一套狀態字（原：後端的 stateLabel）
+  const noteOf = (d) => { const n = d ? stepOf(d)[2] : ''; return n ? `<div class="muted small">${esc(n)}</div>` : ''; };   // 有一題等你回答／題目出來了／回覆出來了
   const olds = (type) => { const xs = st.filter((x) => x.type === type); return xs.length ? `<details class="more"><summary>${esc(f3('miOldDrafts', { n: xs.length }))}</summary>${xs.map((x) => invItem(x, INV_KINDS.find((k) => k.k === 'statement'))).join('')}</details>` : ''; };
-  const row = (label, d, href, extra) => `<div class="drow"><span><b>${esc(label)}</b>${extra || ''}${noteOf(d)}</span>${stateOf(d)}<a class="btn sm ghost" href="${esc(href)}">${esc(d ? stepOf(d.state)[1] : W.startWrite)}</a></div>`;
+  const row = (label, d, href, extra) => `<div class="drow"><span><b>${esc(label)}</b>${extra || ''}${noteOf(d)}</span>${stateOf(d)}<a class="btn sm ghost" href="${esc(href)}">${esc(d ? stepOf(d)[1] : W.startWrite)}</a></div>`;
   const dN = docs.find((d) => d.nopqType === 'N_diverseSummary'), dO = docs.find((d) => d.nopqType === 'O_reflection');
   let h = `<div class="card" id="inv-bottom"><h2>${esc(W.miBottom)}</h2><p class="muted small" style="margin:0 0 6px">${esc(W.miBottomIntro)}</p>
     ${row(NG.offName(off, 'N'), dN, dN ? '#/doc/' + dN.caseDocId : '#/write', ` <span class="muted small">${esc(W.miShared)}</span>`)}${olds('N')}

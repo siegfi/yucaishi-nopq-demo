@@ -21,7 +21,7 @@ const ERRS = {
   CASE_NOT_FOUND: '找不到這一篇（或不是你的）。', NOT_FOUND: '找不到這個項目（或不是你的）。', NOT_ASSIGNED: '這個項目不是你的。', CONSENT_MISSING: '同意書還沒登錄完成，暫時不能繼續，請聯絡育才仕。',
   AI_CONSENT_MISSING: '這一步由老師來做。', STATE_INVALID: '這個動作現在不能做，畫面已經更新，請再看一次。',
   STALE: '這一頁有更新，已經重新載入。剛才的動作請再做一次。', QUOTA_EXCEEDED: '今天的系統次數用完了，請明天再試，或請老師幫忙。', VALIDATION: '資料不完整或格式不對',
-  NOT_IN_WISHLIST: '這一系現在不在你的志願裡，選回來才能寫。', NOT_WRITABLE: '這一項現在不是在這裡寫的，請看這一系的說明或問老師。',   // 11-20（28t）開始寫
+  NOT_IN_WISHLIST: '這一系現在不在你的志願裡，選回來才能寫。', NOT_WRITABLE: '這一項現在不是在這裡寫的，請看這一系的說明或問你的老師。',   // 11-20（28t）開始寫
   ITEM_GONE: '今年的簡章沒有要你寫這一項了，這篇只能看和複製。',   // 11-20（28u）題目換了：今年沒有這一項
   HAS_WISH_EVENT: '這版存過志願，會留著，不能刪。', ACK_REQUIRED: '請先看完落點分析的說明並勾選，再存成志願。', AI_DISABLED: '這個功能現在沒有開放，請按「請老師看」。',
   AI_OFF: '這一步由老師來做。',   // 2026-11-12 28l：AI 總開關關著
@@ -30,8 +30,8 @@ const ERRS = {
 const INV_GATE_TEXT = '先到「我的學習歷程」放幾件你做過的事，按「盤點好了」，這一篇就能開始。';
 const FIELD_NAMES = { inventory: INV_GATE_TEXT, gridTemplate: '這一篇的欄位還沒準備好', answer: '回答不可空白（最多 2000 字）', turnId: '這一題已不存在',
   text: '內容不可空白或太長', assetIds: '文字或檔案至少要一項', decisions: '沒有選任何要點', pointId: '找不到這個要點', termIds: '這個能力標籤不在可以選的清單裡，請重新選', freeText: '整段文字不可空白（最多 5000 字）',
-  sectionMap: '對回欄位的資料格式不對', textBySection: '稿件格式不對', scores: '成績要在 0 到 15 級分之間', items: '志願最多六個，而且要是有效的校系', deptCode: '有一個校系代碼找不到',
-  nopqType: '這份稿標的是另一篇，和你選的文件對不上', extractedText: '這個檔案沒有讀到文字，請改用「貼文字」' };
+  sectionMap: '對回欄位的資料格式不對', textBySection: '稿的格式不對', scores: '成績要在 0 到 15 級分之間', items: '志願最多六個，而且要是有效的校系', deptCode: '有一個校系代碼找不到',
+  nopqType: '這份稿標的是另一篇，和你選的這一篇對不上', extractedText: '這個檔案沒有讀到文字，請改用「貼文字」' };
 function detailText(x) {
   if (Array.isArray(x)) { const t = x.map(detailText).filter(Boolean); return t.length > 4 ? t.slice(0, 4).join('、') + `…等共 ${t.length} 項` : t.join('、'); }
   if (x && typeof x === 'object') return x.note || x.kind || '';
@@ -69,7 +69,7 @@ async function call(fn, args, opts = {}) {
   if (fn === 'me_home' && !opts.fresh && homeCache && Date.now() - homeAt < HOME_TTL) return structuredClone(homeCache);
   if (!READ_RPC.test(fn)) homeAt = 0;
   if (WAIT_MSG[fn]) setLoadingMsg(WAIT_MSG[fn]);
-  const my = S.rt, { data, error, late } = await rpcLimited(fn, args);
+  const my = S.rt, { data, error, late, status } = await rpcLimited(fn, args);   // 2026-11-28：多讀回應的 status（G 組：分得出有沒有收到後端回應）；函式名與參數不動
   if (error) {
     if (error.status === 401 || error.code === 'PGRST301' || /JWT|expired/i.test(error.message || '')) { await toLogin(bootQuiet ? '' : '登入已過期，請重新登入。'); throw new Error('AUTH'); }
     if (error.status === 403 || error.code === '42501') { if (!opts.quiet) toast('這個帳號沒有權限做這件事。', true); throw new Error('DENIED'); }
@@ -77,10 +77,11 @@ async function call(fn, args, opts = {}) {
     const msg = late || error.message === 'TIMEOUT' ? '等太久沒有回應，請檢查網路再試一次。' : '連線失敗，請檢查網路再試一次。';
     lastFailMsg = msg;   // guard 接到例外時用這句說原因
     if (!opts.quiet) { toast(msg, true); loadFail(msg, my); }
-    throw new Error('NET');
+    throw Object.assign(new Error('NET'), { heard: !late && error.message !== 'TIMEOUT' && +status > 0 });   // heard＝有收到後端的回應（HTTP 狀態碼），不是網路問題（claim.js 開通用）
   }
   if (data && data.ok === false) {
     const code = data.error;
+    if (typeof claimRoute === 'function' && await claimRoute(fn, data)) throw new Error(code);   // 2026-11-28 第 ④ 步：NOT_STUDENT 時問 my_account_kind；還沒開通 → 不登出，進「還沒開通」頁（claim.js）。回 false＝照下一行原本的做法
     if (code === 'NOT_STUDENT' || code === 'NOT_TEACHER' || code === 'NOT_STAFF') { await toLogin(bootQuiet ? '' : (ERRS[code] || '這個帳號不能使用此頁。')); throw new Error(code); }   // 開機時存的登入是舊的（帳號已不是學生）：靜默回登入頁；老師手動輸入帳密登進來才顯示這句
     if (code === 'CASE_CLOSED') closedHit();   // 2026-11-24：後端日後改回 JSON 也是同一句
     else if (!opts.quiet) { toast(errText(data), true); loadFail(errText(data), my); }
@@ -93,7 +94,7 @@ async function call(fn, args, opts = {}) {
 // 「載入中」：各頁都用同一個 loading（下面）。setLoadingMsg 改它的字；loadFail 把還在畫面上的「載入中」換成失敗卡（已經換頁就不動）；
 // 看門狗每秒看一次：轉超過 6 秒加一句「還在讀，沒有壞掉」，超過等待上限＋10 秒還在轉就直接換成失敗卡（下載校系大檔時只加句子、不判失敗）。
 function setLoadingMsg(text) { document.querySelectorAll('#view [data-loading] .ld-msg').forEach((el) => { el.textContent = text; }); }
-const failCard = (msg) => `<div class="card" data-ldfail="1"><h2>這一頁沒有載入</h2><p class="muted">${esc(msg)}</p><button type="button" class="btn" data-act="reload">重新載入</button></div>`;
+const failCard = (msg) => `<div class="card" data-ldfail="1"><h2>這一頁沒有載入</h2><p class="muted">${esc(msg)}</p><button type="button" class="btn" data-act="reload">再試一次</button></div>`;
 function loadFail(msg, my) {
   setTimeout(() => {
     if (my != null && my !== S.rt) return;
@@ -106,7 +107,7 @@ setInterval(() => {
     if (!ldSeen.has(el)) ldSeen.set(el, Date.now());
     const age = Date.now() - ldSeen.get(el), slow = el.querySelector('.ld-slow');
     if (age > 6000 && slow) slow.classList.remove('hidden');
-    if (age > RPC_LIMIT + 10000 && !ldBusy) el.outerHTML = failCard('等太久沒有回應，請檢查網路再按「重新載入」。');
+    if (age > RPC_LIMIT + 10000 && !ldBusy) el.outerHTML = failCard('等太久沒有回應，請檢查網路再按「再試一次」。');
   });
 }, 1000);
 // 存進伺服器成功 → 清掉對應的本機暫存（W1）
@@ -276,13 +277,13 @@ function ldReady() {
     if (!lazy.length || typeof CAAC_DEPTS !== 'undefined') return undefined;
     ldBusy = true; setLoadingMsg('正在下載校系資料，第一次比較久…');
     return Promise.all(lazy.map(ldScript)).finally(() => { ldBusy = false; });
-  }).catch((e) => { ldLoad = null; ldBusy = false; loadFail('校系資料沒有下載成功，請檢查網路再按「重新載入」。'); throw e; });
+  }).catch((e) => { ldLoad = null; ldBusy = false; loadFail('校系資料沒有下載成功，請檢查網路再按「再試一次」。'); throw e; });
   return ldLoad;
 }
 // ── 登入／開機／路由 ──
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
 function showLogin(msg) {
-  S.home = null; S.doc = null; S.docId = null; S.ui = {}; S.sc = null; S.ack = null; S.lv = null; S.dinfo = null; S.mine = null; S.reqSeen = null; S.closed = false; planAt = 0; S.uid = ''; S.imp = null; S.aiOn = null; homeCache = null; homeAt = 0; stopPoll(); show('boot', false); show('app', false); show('login', true);
+  S.home = null; S.doc = null; S.docId = null; S.ui = {}; S.sc = null; S.ack = null; S.lv = null; S.dinfo = null; S.mine = null; S.reqSeen = null; S.closed = false; planAt = 0; S.uid = ''; S.imp = null; S.aiOn = null; homeCache = null; homeAt = 0; if (typeof SCHED !== 'undefined' && SCHED) { SCHED.r = null; SCHED.open = false; } stopPoll(); show('boot', false); show('app', false); show('login', true);
   $('l-err').textContent = msg || ''; show('l-err', !!msg); $('l-btn').disabled = false; loginBanner();
   if (typeof loginPane === 'function') loginPane('login');   // 2026-11-25 第 ① 步：回到登入表單（不是忘記密碼那一張）
 }
@@ -291,8 +292,8 @@ $('login-form').addEventListener('submit', async (ev) => {
   ev.preventDefault(); bootQuiet = false; $('l-btn').disabled = true; show('l-err', false);
   const { error } = await sb.auth.signInWithPassword({ email: $('l-email').value.trim(), password: $('l-pw').value });
   $('l-pw').value = '';
-  if (error) { showLogin(/invalid|credentials/i.test(error.message || '') ? '帳號或密碼不對。' : '登入沒成功，請稍後再試。'); return; }
-  await enter();
+  if (error) { showLogin(/invalid|credentials/i.test(error.message || '') ? '帳號或密碼不對。' : error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message || '') ? '這個 Email 還沒確認。請先去信箱按確認信。' : '登入沒成功，請稍後再試。'); return; }   // 2026-11-28 第 ④ 步：還沒按確認信的那一句（錯誤字未實測）
+  await (typeof claimEnter === 'function' ? claimEnter : enter)();   // 2026-11-28 第 ④ 步：網址帶開通碼時先認領再進首頁（claim.js）
 });
 ACT.logout = async () => { if (S.uid) keepClear(''); await toLogin(''); };   // 按登出才清這個帳號的本機暫存（登入過期被踢回登入頁不清，回來還接得回）
 // ── 2026-11-24 結案唯讀（V9 乙案）：my_plan().close.closed＝true 的學生，畫面只能看、複製、下載 ──
@@ -364,7 +365,7 @@ window.addEventListener('load', loginBanner);
 // 開機：連不上（網路斷、系統暫停）時開機畫面不再一直轉，改成一句話＋「再試一次」。同時問一次 AI 總開關（28l；舊資料庫沒有這支就當不知道）
 const BOOT_HTML = $('boot').innerHTML;
 function bootFail() {
-  $('boot').innerHTML = '<div class="card" style="max-width:440px;margin:40px auto;text-align:left"><h2>連不上系統</h2><p class="muted">請檢查網路，再按「再試一次」。還是連不上，請找育才仕。</p><div class="row"><button type="button" class="btn" data-act="bootRetry">再試一次</button><button type="button" class="btn ghost" data-act="logout">回登入頁</button></div></div>';
+  $('boot').innerHTML = '<div class="card" style="max-width:440px;margin:40px auto;text-align:left"><h2>連不上系統</h2><p class="muted">請檢查網路，再按「再試一次」。還是連不上，請聯絡育才仕。</p><div class="row"><button type="button" class="btn" data-act="bootRetry">再試一次</button><button type="button" class="btn ghost" data-act="logout">回登入頁</button></div></div>';
 }
 ACT.bootRetry = () => { $('boot').innerHTML = BOOT_HTML; enter(); };
 async function enter() {
@@ -403,7 +404,7 @@ function guard(f) {
   return Promise.resolve().then(f).catch((e) => {
     if (e && (e.message === 'AUTH' || /^NOT_/.test(e.message))) return;   // 已經回到登入頁
     if (my !== S.rt) { console.warn('view（已換頁，略過）', e && e.message); return; }
-    $('view').innerHTML = failCard(lastFailMsg || '請檢查網路，再按「重新載入」。');
+    $('view').innerHTML = failCard(lastFailMsg || '請檢查網路，再按「再試一次」。');
     console.warn('view', e && e.message);
   });
 }
@@ -448,22 +449,33 @@ function needSentence(sum) {
 const STEP_CARD = {
   // 2026-11-24 A13 W12-01／02／16：第 2 步卡加「成績還沒出來」那一句（可先填模考）與不綁科系的入口；第 5 步卡對齊新版「我的學習歷程」頁（不再是兩個問題）
   2: { t: '先填學測成績，看你的位置和能去的校系。成績還沒出來？可以先填模考成績，或先把學習歷程整理好。', b: '填成績', href: '#/score', b2: '先整理學習歷程', href2: '#/mine' },
-  3: { t: '從清單裡挑最多六個你想去的系，存成志願。', b: '去挑科系', href: '#/score' },
+  3: { t: '從清單裡挑最多六個你想去的系，存成志願。', b: '去挑志願', href: '#/score' },
   4: { t: '看這幾系要你交哪些審查資料。', b: '看各系要交什麼', href: '#/need' },
   5: { t: '把學校系統裡你高中三年的東西放進來，按「盤點好了」，老師才知道從哪裡幫你。', b: '去放學習歷程', href: '#/mine' },
 };
-function docTodo(h) {
+// 2026-11-28 「寫過字」：N、O 走到 draft_open 前一定答過題＝算；P、Q、X 整段寫（docMode 'free'）看首頁資料的 freeLen；一格一格寫的 P、Q／其他類沒有可靠的鍵 → 維持算（照舊排前面）
+const docTouched = (z) => ['P_motivation', 'Q_futurePlan', 'X_extraWriting'].includes(z.nopqType) && z.docMode === 'free' ? +z.freeLen > 0 : true;
+// 2026-11-28 稿件優先：退回 → 輪到學生（原順序）→ 等老師；onlyDocs＝只看稿件，沒有就回 null（步驟沒走完時用，讓呼叫端落回步驟卡）
+function docTodo(h, onlyDocs) {
   const d = h.docs || [], by = (st) => d.find((x) => x.state === st); let x;
-  if ((x = by('submission_pending'))) return { t: `題目出來了：把「${docTitle(x)}」的答案寫好交出去。`, doc: x, b: '去寫答案' };
+  if ((x = d.find((z) => NG.isReturnedDraft(z)))) return { t: `老師退回了「${docTitle(x)}」，看老師的話再改。`, doc: x, b: '去改' };
+  if ((x = by('submission_pending'))) return { t: `題目出來了：把「${docTitle(x)}」的答案寫好${(x.aiEnabled != null ? !x.aiEnabled : aiIsOff()) ? BTN_SUBMIT_TEACHER : '交出去'}。`, doc: x, b: '去寫' };   // 2026-11-28 第二輪：跟作業框的鈕同一個判斷（aiEnabled；首頁資料沒帶就用 aiIsOff），關著＝交給老師、開著維持交出去
   if ((x = by('interviewing'))) return { t: `「${docTitle(x)}」有一題等你回答。說不清楚也可以。`, doc: x, b: '去回答' };
-  if ((x = by('draft_open'))) return { t: `輪到你寫「${docTitle(x)}」的稿了，寫好按「改好再給我看一次」。`, doc: x, b: '去寫稿' };
-  if ((x = by('feedback_published'))) return { t: `「${docTitle(x)}」的回覆出來了，先看一下。`, doc: x, b: '去看回覆' };
-  if ((x = d.find((z) => z.state === 'warmup' && (z.nopqType === 'N_diverseSummary' || z.nopqType === 'O_reflection')))) return { t: `開始「${docTitle(x)}」：先回答第一個問題。`, doc: x, b: '開始' };
-  if ((x = by('review_pending') || by('self_check_pending') || by('feedback_pending'))) return { t: x.state === 'review_pending' ? `「${docTitle(x)}」交給老師了，老師的話出來前不用再做什麼。` : `「${docTitle(x)}」交出去了，回覆出來前不用再做什麼。`, doc: x, b: '看一下', wait: true };
-  if ((x = by('assignment_pending'))) return { t: S.aiOn === false || !(h.consent && h.consent.ai) ? `「${docTitle(x)}」整篇交給老師看了，老師看完會再問你。` : '你說的收到了，正在準備下一個題目。', doc: x, b: '看一下', wait: true };   // 2026-11-24 A13 W12-08：AI 關（或沒有同意）時不再說「正在準備下一個題目」
+  if ((x = onlyDocs ? d.find((z) => z.state === 'draft_open' && docTouched(z)) : by('draft_open'))) return { t: `輪到你寫「${docTitle(x)}」的稿了，寫好按「${tmSubmitBtn(x)}」。`, doc: x, b: '去寫' };   // 2026-11-28 用詞表 A 組：鈕名跟稿頁同一個判斷（write.js tmSubmitBtn）
+  if ((x = by('feedback_published'))) return { t: `「${docTitle(x)}」老師的話出來了，先看一下。`, doc: x, b: '看老師的話' };
+  if (!onlyDocs && (x = d.find((z) => z.state === 'warmup' && (z.nopqType === 'N_diverseSummary' || z.nopqType === 'O_reflection')))) return { t: `開始「${docTitle(x)}」：先回答第一個問題。`, doc: x, b: '去寫' };
+  if ((x = by('review_pending') || by('self_check_pending') || by('feedback_pending'))) return { t: x.state === 'review_pending' ? `「${docTitle(x)}」交給老師了，老師的話出來前不用再做什麼。` : `「${docTitle(x)}」交出去了，回覆出來前不用再做什麼。`, doc: x, b: '看', wait: true };
+  if ((x = by('assignment_pending'))) return { t: S.aiOn === false || !(h.consent && h.consent.ai) ? `「${docTitle(x)}」整篇交給老師了，老師看完會再問你。` : '你說的收到了，正在準備下一個題目。', doc: x, b: '看', wait: true };   // 2026-11-24 A13 W12-08：AI 關（或沒有同意）時不再說「正在準備下一個題目」
+  if (onlyDocs) return null;
   const core = d.filter((z) => z.nopqType === 'N_diverseSummary' || z.nopqType === 'O_reflection');
-  if (core.length && core.every((z) => z.state === 'finalized')) return { t: 'N 和 O 都定稿了。接著寫每個志願系的 P、Q。', href: '#/write', b: '看稿', wait: true };
-  return { t: '老師還沒幫你開好要寫的稿子。請找育才仕。', wait: true };
+  if (core.length && core.every((z) => z.state === 'finalized')) return { t: 'N 和 O 都已定稿。接著寫每個志願系的 P、Q。', href: '#/write', b: '看', wait: true };
+  return { t: '老師還沒幫你開好要寫的稿。請聯絡育才仕。', wait: true };
+}
+// 2026-11-28 首頁下一步：有稿件的事先講稿件，沒走完的步驟退成小字（pend）；沒有稿件的事才照步驟卡
+function homePick(h, step, skip) {
+  const stepTodo = skip ? { t: '你的志願已經存好；要看落點再填成績。', b: '填成績看落點', href: '#/score', b2: '先看每一系的準備指引', href2: '#/need' } : step >= 6 ? null : STEP_CARD[step] || STEP_CARD[2];
+  const docT = docTodo(h, !!stepTodo);
+  return { todo: docT || stepTodo, pend: docT && stepTodo ? stepTodo : null };
 }
 function scanText(j) {
   const sc = j.scan; if (!sc) return '';
@@ -475,7 +487,7 @@ function doneRows(j, step) {
   const rows = [], ns = normScores(j), ws = j.wishlistSummary || {};
   if (step > 2 && ns) rows.push(['成績落點', Object.keys(ns.scores).map((k) => SUBJ_ABBR[k] + ' ' + ns.scores[k]).join('、') + (ns.listen ? '｜英聽 ' + ns.listen : ''), '#/score', '看／改']);
   if (step > 3 || (step === 3 && j.canSkipScore)) rows.push(['我的志願', '已選 ' + (ws.total || 0) + ' 系', '#/wish', '看']);
-  if (step > 4) rows.push(['審查資料準備指引說明', needSentence(ws) || '看過了', '#/need', '看']);
+  if (step > 4) rows.push(['審查資料準備指引', needSentence(ws) || '看過了', '#/need', '看']);
   if (step > 5 && j.scan) rows.push(['你手上有', scanText(j), '#/mine', '看']);
   return rows;
 }
@@ -483,18 +495,68 @@ async function viewHome() {
   setTab(''); view(loading); const my = S.rt;
   const h = await call('me_home'); if (!h.ok || my !== S.rt) return; S.home = h;
   const j = h.journey || {}, step = Math.max(2, j.step || 2), skip = step === 3 && j.canSkipScore === true;   // 從落點通帶志願來、還沒填成績：志願已存好，成績可以晚點填
-  const todo = skip ? { t: '你的志願已經存好；要看落點再填成績。', b: '填成績看落點', href: '#/score', b2: '先看每一系的準備指引', href2: '#/need' } : step >= 6 ? docTodo(h) : STEP_CARD[step] || STEP_CARD[2];
+  const { todo, pend } = homePick(h, step, skip);
   const rows = doneRows(j, step);
   const btn = (todo.doc ? `<button class="btn" data-act="openDoc" data-id="${esc(todo.doc.caseDocId)}" data-state="${esc(todo.doc.state)}">${esc(todo.b)}</button>` : todo.href ? `<a class="btn" href="${esc(todo.href)}">${esc(todo.b)}</a>` : '')
     + (todo.href2 ? ` <a class="btn ghost" href="${esc(todo.href2)}">${esc(todo.b2)}</a>` : '')
     + (step <= 2 ? '<p class="muted small" style="margin:10px 0 0">已經在落點通挑好志願了？<a href="#/import">匯入志願</a></p>' : '');
-  view(`<div class="card"><h2>${esc(h.nickname)}，你好。</h2><div>我們先看成績落點，再決定要寫什麼。</div>
+  const pendHtml = pend ? `<p class="muted small" style="margin:10px 0 0">還沒做的：${esc(pend.t)} <a href="${esc(pend.href)}">${esc(pend.b)}</a>${pend.href2 ? ` <a href="${esc(pend.href2)}">${esc(pend.b2)}</a>` : ''}</p>` : '';
+  view(`<div class="card"><div class="row spread"><h2 style="margin:0">${esc(h.nickname)}，你好。</h2><button type="button" class="btn ghost sm" data-act="tourOpen" style="min-height:44px">怎麼用</button></div><div>我們先看成績落點，再決定要寫什麼。</div>
     ${h.consent.general ? '' : '<div class="hint">同意書還沒登錄完成，暫時不能開始寫。請聯絡育才仕。</div>'}</div>
-  <div class="card active"><h2>下一步</h2><p style="margin:0 0 10px">${esc(todo.t)}</p>${btn}
+  <div class="card active"><h2>下一步</h2><p style="margin:0 0 10px">${esc(todo.t)}</p>${btn}${pendHtml}
     <p class="muted small" style="margin:10px 0 0">${homeAt ? esc(when(new Date(homeAt).toISOString())) + ' 讀的資料。' : ''}老師那邊剛改過？<button type="button" class="btn ghost sm" data-act="homeFresh">更新</button></p></div>
   <div id="home-sched"></div>
   ${rows.length ? `<div class="card"><h3 style="margin-top:0">走過的</h3>${rows.map((r) => `<div class="done-row"><div><b>${esc(r[0])}</b>　${esc(r[1])}</div><a href="${esc(r[2])}">${esc(r[3])}</a></div>`).join('')}</div>` : ''}`);
-  if (typeof homeSched === 'function') homeSched(my);   // 2026-11-25 第 ① 步：行程卡晚到再填（sched.js），不卡住首頁
+  const prepBase = typeof SCHED === 'object' && SCHED ? SCHED.r : null;   // 2026-11-28 準備時程：行程卡這一次讀之前的那一份（讀完換了＝這一次讀到的，見 prepHome）
+  const prepWait = typeof homeSched === 'function' ? homeSched(my) : null;   // 2026-11-25 第 ① 步：行程卡晚到再填（sched.js），不卡住首頁
+  prepHome({ h, my, wait: prepWait, base: prepBase, todo, pend, step });   // 2026-11-28 準備時程條（問候卡下面）；畫不出來首頁照舊
+  if (typeof tourMaybeOpen === 'function') tourMaybeOpen();
+}
+// 2026-11-28 準備時程接線（工單 prep-wire）：首頁問候卡下面放「我的準備時程」（prep_pure.js 算、prep_view.js 畫；呼叫方式照 prep_view.js 檔頭）。
+// 資料只用首頁已經讀到的兩份：me_home（h）與行程卡那一次的 my_schedule（sched.js homeSched 讀完放在 SCHED.r）；不為時程條另外叫後端。行程卡晚到：先放空位，到了再畫。
+// 退路：PREP／PV 沒載入、PREP.view 不是 ok、my_schedule 讀不到／失敗／沒有 today、畫的時候出錯 → 空位拿掉，首頁跟原本逐字相同（「下一步」「走過的」都在）。
+// PREP_HOME_REPLACE 開關（改這一個值就切換）：true＝取代（流程同事 11-28 定）、false＝並存。取代只在時程條畫出來、而且「接下來」、在等與八段連結接得住舊卡所有動作時才做（prepCovers；對照表在 CHANGES.md）：
+//   拿掉「下一步」卡與「走過的」卡，〔更新〕與資料時間那一行原封不動移到時程條下面；有任何動作或重要訊息接不住時兩張照舊。行程卡、初次使用教學都不動。原本畫兩張卡的程式不改。
+const PREP_HOME_REPLACE = true;
+function prepCovers(v, todo, pend, step) {
+  const next = (v && Array.isArray(v.nextThings)) ? v.nextThings : [], waiting = (v && Array.isArray(v.waiting)) ? v.waiting : [], stages = (v && Array.isArray(v.stages)) ? v.stages : [];
+  const shown = next.concat(waiting).map((x) => x && x.docId).filter(Boolean), reach = next.concat(waiting, stages).map((x) => x && x.href).filter(Boolean);
+  const has = (href) => !href || reach.includes(href) || (v && v.hasWishlist === true && href === '#/score');   // hasWishlist 由 PREP.view 的 hasWishlistOf 同一結果而來；已有志願時舊成績入口由「選志願」段承接
+  if (!next.length || !todo) return false;   // 時程條沒有「接下來」，或舊卡沒有可對照的內容
+  if (!has(!todo.doc && todo.href ? todo.href : '') || !has(todo.href2) || !has(pend && pend.href) || !has(pend && pend.href2)) return false;   // 舊卡不是開稿鈕的每個連結，都要由接下來、在等或八段承接
+  if (step <= 2 && !next.some((x) => x && x.href === '#/import')) return false;   // 第 2 步的「匯入志願」也要在接下來
+  if (todo.doc) {
+    const d = todo.doc, id = d.caseDocId, state = d.state, isReturned = NG.isReturnedDraft(d);
+    if (isReturned || state === 'feedback_published') return shown.includes(id);   // 老師的話不能收起來
+    if (['review_pending', 'self_check_pending', 'assignment_pending', 'feedback_pending'].includes(state)) return shown.includes(id);   // 在等的稿要仍看得到
+    if (['warmup', 'interviewing', 'submission_pending', 'draft_open'].includes(state)) return shown.includes(id) || ((d.deptCode == null || d.inWishlist !== false) && reach.includes('#/write'));
+    return false;   // finalized 與不認得的狀態不取代
+  }
+  if (todo.href) return true;
+  return next.some((x) => x && x.key === 'noDocs');   // 「老師還沒幫你開好要寫的稿」不能被蓋掉
+}
+function prepHome(o) {
+  let slot = null;
+  try {
+    if (typeof PREP === 'undefined' || typeof PV === 'undefined' || !o || !o.wait || typeof o.wait.then !== 'function') return;
+    const v = $('view'), top = v && v.firstElementChild, next = top && top.nextElementSibling, hs = $('home-sched'), done = hs && hs.nextElementSibling;
+    if (!next) return;
+    top.insertAdjacentHTML('afterend', '<div id="home-prep"></div>'); slot = $('home-prep');
+    const fin = (r) => {
+      if (o.my !== S.rt || !slot || $('home-prep') !== slot) return;   // 已經換頁
+      let pv = null;
+      try { if (r && r !== o.base && typeof r === 'object' && r.ok !== false && r.today) pv = PV.mountHome(slot, { home: o.h, schedule: r, today: r.today, sysOn: !(S.aiOn === false || !(((o.h || {}).consent || {}).ai)), track: ((o.h || {}).case || {}).track || null }); } catch (e) { pv = null; }
+      if (!pv || pv.ok !== true || !slot.innerHTML) { slot.remove(); return; }
+      if (!PREP_HOME_REPLACE) return;
+      let ok = false; try { ok = prepCovers(pv, o.todo, o.pend, o.step); } catch (e) { ok = false; }
+      if (!ok) return;   // 接不住：「下一步」「走過的」照舊
+      const fb = next.querySelector('[data-act="homeFresh"]'), row = fb && fb.parentNode;   // 〔更新〕與資料時間那一行
+      if (!row || row.parentNode !== next) return;   // 找不到那一行就不取代（〔更新〕要留著）
+      slot.insertAdjacentElement('afterend', row); next.remove();
+      if (done && done.parentNode && done.id !== 'home-sched') done.remove();
+    };
+    o.wait.then(() => fin(typeof SCHED === 'object' && SCHED ? SCHED.r : null), () => fin(null));
+  } catch (e) { if (slot && slot.parentNode) slot.remove(); }
 }
 ACT.homeFresh = () => { homeAt = 0; route(); };
 ACT.openDoc = async (el) => {

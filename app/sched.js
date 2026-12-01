@@ -11,6 +11,19 @@ function schedDate(s) {   // 「2027-05-04」→「5/4（二）」；用年月�
   const p = schedYmd(s); if (!p) return '';
   return `${p[1]}/${p[2]}（${SCHED_WD[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]}）`;
 }
+// 2026-11-28 合併表第 13 條：跟今天不同年的日期帶西元年（「2027/3/3（三）」，跟 deadline.js 同一種寫法）。schedDate 不改（deadline.js 會用它）
+function schedDateY(s, today) {
+  const p = schedYmd(s), t = schedYmd(today); if (!p) return '';
+  return (t && p[0] !== t[0] ? p[0] + '/' : '') + schedDate(s);
+}
+// 2026-11-28 合併表第 17 條：官方日期把終點字樣寫出來——報名期間寫「m/d 截止」，公告結果的寫「放榜」類小標
+const SCHED_KEY = [[/網路報名期間/, 'cut'], [/第一階段篩選結果公告/, '一階放榜'], [/公告錄取名單/, '放榜'], [/統一分發結果公告/, '分發放榜']];
+function schedKeyHtml(g, today) {
+  const k = SCHED_KEY.find((x) => x[0].test(g.label || ''));
+  if (k && k[1] === 'cut') return g.end && g.end !== g.date ? `　<b>${esc(schedDateY(g.end, today))} 截止</b>` : '';
+  if (k) return ` <span class="pill ok">${esc(k[1])}</span>`;
+  return g.kind === 'result' ? ' <span class="pill ok">放榜</span>' : '';
+}
 // 把 events 與 general 攤成一串，照日期排；同一天、同一件事的系併成一列
 function schedItems(r) {
   const out = [];
@@ -19,8 +32,9 @@ function schedItems(r) {
     out.push({ date: String(e.date).slice(0, 10), end: e.endDate ? String(e.endDate).slice(0, 10) : '', kind: e.kind || '', label: e.label || '', name: (e.schoolName || '') + (e.name || ''), daysLeft: e.daysLeft });
   });
   (r.general || []).forEach((g) => {
-    if (!schedYmd(g.dateFrom)) return;
-    out.push({ date: String(g.dateFrom).slice(0, 10), end: g.dateTo ? String(g.dateTo).slice(0, 10) : '', kind: 'general', label: g.label || '', name: '', daysLeft: g.daysLeft });
+    const from = schedYmd(g.dateFrom) ? g.dateFrom : g.dateTo;   // 2026-11-28：只有截止日的（例：複查申請截止、各大學公告錄取名單）原本整筆被略過
+    if (!schedYmd(from)) return;
+    out.push({ date: String(from).slice(0, 10), end: g.dateTo ? String(g.dateTo).slice(0, 10) : '', kind: 'general', label: g.label || '', name: '', daysLeft: g.daysLeft });
   });
   out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const by = new Map(), rows = [];
@@ -36,9 +50,10 @@ function schedTail(g) {   // 還有 n 天；當天的繳交截止寫「今天截
   const n = g.daysLeft; if (typeof n !== 'number') return '';
   return n > 0 ? `還有 ${n} 天` : n === 0 && g.kind === 'uploadDeadline' ? '今天截止' : '';
 }
-function schedRowHtml(g) {
-  const dt = schedDate(g.date) + (g.end && g.end !== g.date ? '～' + schedDate(g.end) : ''), who = schedWho(g), tail = schedTail(g);
-  return `<div class="sched-row"><span><span class="pill">申請</span>　<b>${esc(dt)}</b>　${esc(g.label)}${who ? '　' + esc(who) : ''}</span>${tail ? `<span class="muted">${esc(tail)}</span>` : ''}</div>`;   // 2026-11-25 第 ③ 步：小標「申請」（全站共同日期也標）
+function schedRowHtml(g, today) {
+  const sameY = g.end && schedYmd(g.end) && schedYmd(g.date) && schedYmd(g.end)[0] === schedYmd(g.date)[0];
+  const dt = schedDateY(g.date, today) + (g.end && g.end !== g.date ? '～' + (sameY ? schedDate(g.end) : schedDateY(g.end, today)) : ''), who = schedWho(g), tail = schedTail(g);
+  return `<div class="sched-row"><span><span class="pill">申請</span>　<b>${esc(dt)}</b>　${esc(g.label)}${schedKeyHtml(g, today)}${who ? '　' + esc(who) : ''}</span>${tail ? `<span class="muted">${esc(tail)}</span>` : ''}</div>`;   // 2026-11-25 第 ③ 步：小標「申請」（全站共同日期也標）
 }
 // 2026-11-25 第 ③ 步：課（my_schedule 的 classes；一對一 kind 是 tutor、直播課 kind 是 live）。日期與時間一律換成台北時間；daysLeft 是後端算的，負的（今天以前）不列；今天稍早已結束的課後端還會回，這裡不用手機時鐘去濾
 function schedTp(iso) {
@@ -61,8 +76,8 @@ function schedClassItems(r) {
   return out;
 }
 const schedCmp = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.kind === 'class' ? 0 : 1) - (b.kind === 'class' ? 0 : 1));   // 同一天課排在申請日期前面；其餘維持原順序（Array.sort 是穩定的）
-function schedClassRowHtml(g) {
-  return `<div class="sched-row"><span><span class="pill">課</span>　<b>${esc(schedDate(g.date))}${esc(g.t)}</b>　${esc(g.label)}${g.teacher ? '　' + esc(g.teacher) : ''}</span></div>`;
+function schedClassRowHtml(g, today) {
+  return `<div class="sched-row"><span><span class="pill">課</span>　<b>${esc(schedDateY(g.date, today))}${esc(g.t)}</b>　${esc(g.label)}${g.teacher ? '　' + esc(g.teacher) : ''}</span></div>`;
 }
 function schedCardHtml(r, open) {
   const all = schedItems(r), hasDepts = !!(r.depts && r.depts.length);
@@ -70,11 +85,12 @@ function schedCardHtml(r, open) {
   const cs = schedClassItems(r).slice(0, 2), apTop = upc.slice(0, 3 - cs.length), top = cs.concat(apTop).sort(schedCmp);   // 2026-11-25 第 ③ 步：接下來三件＝課最多 2 件，其餘補申請日期；展開只列申請日期、不列課（課在上課頁看全部）
   const rows = open ? upc : top;
   const nx = hasDepts ? upc.find((g) => g.kind === 'uploadDeadline') : null;
-  const next = nx ? `<p class="sched-next"><b>下一個截止：${esc(schedDate(nx.date))}</b>${schedWho(nx) ? '　' + esc(schedWho(nx)) : ''}${schedTail(nx) ? '　<b>' + esc(schedTail(nx)) + '</b>' : ''}</p>` : '';
+  const next = nx ? `<p class="sched-next"><b>下一個截止：${esc(schedDateY(nx.date, r.today))}</b>${schedWho(nx) ? '　' + esc(schedWho(nx)) : ''}${schedTail(nx) ? '　<b>' + esc(schedTail(nx)) + '</b>' : ''}</p>` : '';
   const hint = hasDepts ? '' : '<div class="hint" style="margin:0 0 6px">選好志願，這裡會排出每一系的繳交截止、面試／口試、放榜。</div>';
   const more = upc.length > apTop.length ? `<button type="button" class="btn sm ghost" data-act="schedMore" aria-expanded="${open ? 'true' : 'false'}">${open ? '收起' : '看全部日期'}</button>` : '';   // 有沒有「還沒列出的申請日期」才出現，不算課
   const acts = `<div class="row" style="margin-top:8px">${more}<a class="btn sm ghost" id="sched-class" href="#/class">看上課頁</a></div>`;   // 卡一出現就有〔看上課頁〕，不論有沒有課
-  return `<div class="card" id="sched-card"><h2>行程</h2>${schedPendHtml(r)}${next}${hint}${rows.map((g) => (g.kind === 'class' ? schedClassRowHtml(g) : schedRowHtml(g))).join('')}${acts}</div>`;
+  const help = hasDepts ? '<p class="muted small sched-help">來不及、不知道先做哪一篇？找你的老師幫你排先後（不用錢）。要一對一，<a href="#/shop">在這裡買時數</a>。</p>' : '';   // 2026-11-28 合併表 ★8（教育長「照推薦先做」的字）
+  return `<div class="card" id="sched-card"><h2>行程</h2>${schedPendHtml(r)}${next}${hint}${rows.map((g) => (g.kind === 'class' ? schedClassRowHtml(g, r.today) : schedRowHtml(g, r.today))).join('')}${acts}${help}</div>`;
 }
 // 2026-11-25 第 ② 步：待付款訂單提醒（my_schedule 的 pendingOrders；後端 29m 只列沒逾時的、每張帶 expiresAt）。沒有 pendingOrders 或空的就不畫；期限用 shopDue（台北時間），沒有 shopDue 或沒有 expiresAt 就不寫期限
 function schedPendHtml(r) {

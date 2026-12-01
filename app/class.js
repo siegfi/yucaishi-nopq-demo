@@ -98,7 +98,7 @@ function clsDraw(k) {
   const x = C[k]; let h = '';
   if (!x || x.s === 'load') h = clsCard('cls-' + k + '-card', k, `<div class="state state-loading" style="margin:0">${CLS_WAIT}</div>`);
   else if (x.s === 'err') h = clsCard('cls-' + k + '-card', k, `<div class="state state-error" style="margin:0"><p style="margin:0">${esc(x.msg)}</p><div class="state-act"><button type="button" class="btn" data-act="clsRetry" data-k="${k}">重新載入</button></div></div>`);
-  else if (x.s === 'ok') { if (k === 'book') { renderBook(); clsJump(); clsNone(); return; } h = k === 'mine' ? clsMineHtml(x.d) : clsListHtml(x.d); }   // book：renderBook 自己畫進 #cls-book
+  else if (x.s === 'ok') { if (k === 'book') { renderBook(); clsHelp(); clsJump(); clsNone(); return; } h = k === 'mine' ? clsMineHtml(x.d) : clsListHtml(x.d); }   // book：renderBook 自己畫進 #cls-book
   el.innerHTML = h; clsJump(); clsNone();
 }
 function clsJump() {   // 頁首跳轉鈕：只畫還有的那幾塊
@@ -108,6 +108,14 @@ function clsJump() {   // 頁首跳轉鈕：只畫還有的那幾塊
 function clsNone() {   // 三塊都沒好：不空白，畫一句話
   const C = S.ui.cls, el = $('cls-none'); if (!C || !el) return;
   el.innerHTML = CLS_KEYS.every((k) => C[k] && C[k].s === 'miss') ? '<div class="card" id="cls-none-card"><p style="margin:0">上課的功能還沒開放，請先找育才仕。</p></div>' : '';
+}
+// 2026-11-28 合併表 ★8：還沒有一對一時數時，先說「找你的老師幫你排先後（不用錢）」，再接 shop.js 原本的〔去購買〕（收費方式不動）
+function clsHelp() {
+  const b = S.ui.bk, h = b && b.tutor && b.tutor.hours; if (h && h.remaining > 0) return;
+  const box = $('bk-hours'); if (!box || box.querySelector('.cls-help')) return;
+  const buy = [...box.querySelectorAll('.hint')].find((x) => /還沒有一對一時數/.test(x.textContent));
+  const line = '<p class="cls-help" style="margin:10px 0 0"><b>來不及、不知道先做哪一篇？</b>找你的老師幫你排先後（不用錢）。要一對一，在下面買時數。</p>';
+  if (buy) buy.insertAdjacentHTML('beforebegin', line); else box.insertAdjacentHTML('beforeend', line);
 }
 // 從 #/book 進來：預約一對一那塊畫好之後捲過去（上面兩塊晚到會把它擠下去，所以每塊畫完都再對一次，三塊都讀完才收手）
 function clsSettle(C) {

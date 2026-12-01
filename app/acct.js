@@ -33,14 +33,14 @@ async function acctLoad(k) {
   try { r = await acctRead(ACCT_FN[k]); }
   catch (e) { if (e && (e.message === 'AUTH' || /^NOT_/.test(e.message))) return; console.warn('acct', k, e && e.message); r = { ok: false, error: 'NET' }; }
   if (S.ui.acct !== A || S.rt !== my) return;   // 已經換頁，晚到的不蓋掉新的一頁
-  A[k] = r.ok ? { s: 'ok', d: r } : r.error === 'NOT_READY' ? { s: 'miss' } : { s: 'err', msg: r.error === 'NET' ? (r.msg || '請檢查網路，再按「重新載入」。') : errText(r) };
+  A[k] = r.ok ? { s: 'ok', d: r } : r.error === 'NOT_READY' ? { s: 'miss' } : { s: 'err', msg: r.error === 'NET' ? (r.msg || '請檢查網路，再按「再試一次」。') : errText(r) };
   acctDraw(k);
 }
 function acctDraw(k) {
   const el = $('acct-' + k), A = S.ui.acct; if (!el || !A) return;
   const x = A[k]; let h = '';
   if (!x || x.s === 'load') h = '<div class="state state-loading">正在讀你的資料…</div>';
-  else if (x.s === 'err') h = `<div class="state state-error"><p class="state-title">這一頁沒有載入</p><p style="margin:0">${esc(x.msg)}</p><div class="state-act"><button type="button" class="btn" data-act="acctRetry" data-k="${k}">重新載入</button></div></div>`;
+  else if (x.s === 'err') h = `<div class="state state-error"><p class="state-title">這一頁沒有載入</p><p style="margin:0">${esc(x.msg)}</p><div class="state-act"><button type="button" class="btn" data-act="acctRetry" data-k="${k}">再試一次</button></div></div>`;
   else if (x.s === 'ok') h = k === 'prof' ? acctProfHtml(x.d) : k === 'cons' ? acctConsHtml(x.d) : acctShopHtml(x.d);
   el.innerHTML = h; acctJump();
 }
@@ -66,7 +66,7 @@ function acctProfHtml(p) {
     <label class="f" for="ac-phone">手機號碼</label><input type="tel" id="ac-phone" inputmode="tel" autocomplete="off" value="${esc(p.phone)}">
     ${ro('登入的 Email', p.email)}${p.channel && p.channel.name ? ro('補習班', p.channel.name) : ''}
     <div id="acct-perr" class="err hidden" role="alert"></div>
-    <div style="margin-top:14px"><button type="button" class="btn" data-act="acctSave">存起來</button></div></div>`;
+    <div style="margin-top:14px"><button type="button" class="btn" data-act="acctSave">儲存</button></div></div>`;
 }
 function acctPErr(list) {
   const e = $('acct-perr'); if (!e) return;
@@ -84,7 +84,7 @@ ACT.acctSave = async (el) => {
   if ('phone' in send && send.phone.replace(/[\s-]/g, '') !== '' && !/^09\d{8}$/.test(send.phone.replace(/[\s-]/g, ''))) bad.push(ACCT_FIELD_MSG.phone);
   if (bad.length) { acctPErr(bad); return; }
   acctPErr([]);
-  if (!Object.keys(send).length) { toast('存好了。'); return; }
+  if (!Object.keys(send).length) { toast('已儲存。'); return; }
   el.disabled = true;
   let r;
   try { r = await call('update_my_profile', { p: send }, { quiet: true }); }
@@ -98,7 +98,7 @@ ACT.acctSave = async (el) => {
   }
   A.prof = { s: 'ok', d: Object.assign({}, p, r) }; acctDraw('prof');
   homeAt = 0; if (S.home) S.home.nickname = r.nickname; $('who').textContent = r.nickname || '帳號';   // 首頁「某某，你好」與頂欄跟著變
-  toast('存好了。');
+  toast('已儲存。');
 };
 
 // 改密碼：先用現在的密碼登入一次，對了才換
@@ -184,8 +184,9 @@ async function viewAcct() {
 }
 
 // ═════════ 登入頁：忘記密碼（寄重設信） ═════════
-function loginPane(w) {   // 'login'｜'forgot'｜'sent'
+function loginPane(w) {   // 'login'｜'forgot'｜'sent'｜'signup'｜'signupSent'（2026-11-28 第 ④ 步：註冊兩張由 signup.js 切）
   show('login-form', w === 'login'); show('forgot-form', w === 'forgot'); show('forgot-sent', w === 'sent'); show('resetpw', false);
+  show('signup-form', w === 'signup'); show('signup-sent', w === 'signupSent'); show('claim', false); if (typeof claimLoginHint === 'function') claimLoginHint(); if (typeof suLoginSync === 'function') suLoginSync(w);   // 2026-11-28 第 ④ 步：帶開通碼時登入頁多一行小字（claim.js）；還沒確認的登入多〔再寄一封確認信〕（signup.js）
 }
 ACT.forgotOpen = () => {
   $('f-email').value = ($('l-email').value || '').trim() || acctEmailLast();

@@ -15,14 +15,19 @@ async function viewNeed() {
   const w = await call('my_wishlist'); if (!w.ok || my !== S.rt) return;
   // 11-20（28t）：R 以後要寫的那一項要知道開過了沒（開始寫／繼續寫）；用開機載好的首頁資料，不另外重撈（楊老師改版：換分頁不重撈首頁資料）
   const items = (w.items || []).slice().sort((a, b) => a.rank - b.rank), docs = ((S.home || {}).docs || []);
-  if (!items.length) { view('<div class="card"><h2>審查資料準備指引說明</h2><p>還沒存志願，所以還看不到每一系要你交什麼。</p><a class="btn" href="#/score">去挑科系</a> <a class="btn ghost" href="#/import">匯入落點通的志願</a></div>'); return; }
+  if (!items.length) { view('<div class="card"><h2>審查資料準備指引</h2><p>還沒存志願，所以還看不到每一系要你交什麼。</p><a class="btn" href="#/score">去挑志願</a> <a class="btn ghost" href="#/import">匯入落點通的志願</a></div>'); return; }
   const starP = fetchStars(items);
+  let scores = null;
+  try { if (typeof wishScores === 'function') scores = wishScores(); } catch (e) { /* 拿不到成績就不顯示 */ }
+  const verdictP = scores && scores.scores && Object.keys(scores.scores).length && typeof wishVerdicts === 'function'
+    ? Promise.resolve().then(() => wishVerdicts(items, scores)).catch(() => ({ verdicts: {}, reasons: {} })) : Promise.resolve({ verdicts: {}, reasons: {} });
   // 11-22 A4（規格 14.1）：學生一件都還沒放 → 卡片按鈕維持「去看你放了哪幾件」連到我的學習歷程（guide_pure 看 invN===0）。
   //   件數用前端已有的（這次讀過「我的學習歷程」就用 S.mine.inv）；沒有就背景叫現成的 my_inventory（加總 counts），先畫頁面、0 件才重畫，不讓整頁多等
   const invHad = S.mine && S.mine.inv ? Object.values(S.mine.inv).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0) : undefined;
-  let invN = invHad, starsNow = {};
-  const render = (stars) => view(`<div class="card active"><h2>審查資料準備指引說明</h2><p class="muted small" style="margin:0 0 6px">這幾系要你交什麼、題目是什麼。</p><p style="margin:0 0 6px">${esc(NG.guideSummary(items))}</p><p class="muted" style="margin:0">${esc(NG.WORDS.needIntro)}</p></div>
-    ${items.map((it) => NG.renderGuideCard(it, stars[String(it.deptCode)], { docs, official: w.official, invN })).join('')}
+  let invN = invHad, starsNow = {}, verdictsNow = {}, reasonsNow = {}, dlNow = {};
+  const dlP = typeof dlLoad === 'function' ? dlLoad() : null;   // 2026-11-28：每一系的上傳截止日，先畫頁面、算好再補（同上面的判定）
+  const render = (stars) => view(`<div class="card active"><h2>審查資料準備指引</h2><p class="muted small" style="margin:0 0 6px">這幾系要你交什麼、題目是什麼。</p><p style="margin:0 0 6px">${esc(NG.guideSummary(items))}</p><p class="muted" style="margin:0">${esc(NG.WORDS.needIntro)}</p></div>
+    ${items.map((it) => NG.renderGuideCard(it, stars[String(it.deptCode)], { docs, official: w.official, invN, verdictByDept: verdictsNow, reasonByDept: reasonsNow, deadlineByDept: dlNow })).join('')}
     <div class="card"><button class="btn" data-act="needDone">看過了，往下</button></div>`);
   render({}); markReqSeen();
   if (invHad === undefined && w.official) {   // 背景補件數；0 件才需要重畫（按鈕換回「去看你放了哪幾件」）
@@ -32,8 +37,18 @@ async function viewNeed() {
       if (invN === 0) { const y = window.scrollY; render(starsNow); window.scrollTo(0, y); }
     }).catch(() => null);
   }
-  const stars = await starP; if (my !== S.rt || !Object.keys(stars).length) return;
-  starsNow = stars; const y = window.scrollY; render(stars); window.scrollTo(0, y);
+  starP.then((stars) => {
+    if (my !== S.rt || !Object.keys(stars).length) return;
+    starsNow = stars; const y = window.scrollY; render(stars); window.scrollTo(0, y);
+  });
+  if (dlP) dlP.then((r) => {
+    if (my !== S.rt) return;
+    dlNow = dlMapOf(r, items); const y = window.scrollY; render(starsNow); window.scrollTo(0, y);
+  });
+  verdictP.then((vr) => {
+    if (my !== S.rt || !(Object.keys(vr.verdicts).length || Object.keys(vr.reasons).length)) return;
+    verdictsNow = vr.verdicts; reasonsNow = vr.reasons; const y = window.scrollY; render(starsNow); window.scrollTo(0, y);
+  });
 }
 ACT.needDone = async (el) => { el.disabled = true; try { await markReqSeen(); } finally { el.disabled = false; } location.hash = '#/mine'; };
 // ── 匯入志願：貼落點通的志願代碼（或網址帶 ?ld1=）──
@@ -65,7 +80,7 @@ async function runImport(raw, force) {
     const items = d.codes.map((c, i) => ({ deptCode: c, rank: i + 1, snapshot: null }));
     const r = await call('set_wishlist', { p_year: YEAR, p_channel: CHANNEL, p_items: items, p_source: 'luodianCode' }, { quiet: true });
     if (!r.ok) { impSay('imp-msg', esc(errText(r) + '。代碼還留著，可以再按一次「匯入」。')); return; }
-    ssSet(''); toast(`${d.codes.length} 個志願存好了。` + (d.unmapped && d.unmapped.length ? `另有 ${d.unmapped.length} 個 ${d.fromYear} 學年的系 116 沒有同名系組，沒有帶進來，請到「落點分析」重選。` : (d.fromYear ? `（${d.fromYear} 學年的代碼已照同名系換成 116）` : '')), !!(d.unmapped && d.unmapped.length)); location.hash = '#/wish';
+    ssSet(''); toast(`${d.codes.length} 個志願已儲存。` + (d.unmapped && d.unmapped.length ? `另有 ${d.unmapped.length} 個 ${d.fromYear} 學年的系 116 沒有同名系組，沒有帶進來，請到「落點分析」重選。` : (d.fromYear ? `（${d.fromYear} 學年的代碼已照同名系換成 116）` : '')), !!(d.unmapped && d.unmapped.length)); location.hash = '#/wish';
   } catch (e) {
     if (e && (e.message === 'AUTH' || /^NOT_/.test(e.message))) return;
     impSay('imp-msg', '連線失敗，請稍後再按一次「匯入」。代碼還留著。');

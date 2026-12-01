@@ -26,7 +26,7 @@ function ldDept(code, year) { const L = ldIndex(); const y = Number(year) || YEA
 function scInit(h) {
   const ns = normScores(h.journey);
   S.sc = { scores: ns ? Object.assign({}, ns.scores) : {}, listen: ns ? ns.listen : '', rows: [], byId: new Map(), groups: {}, regions: {}, schools: {}, q: '', zone: 'safe',
-    shown: { safe: 40, reach: 40, dream: 40 }, sel: [], snapOld: {}, panel: false, saveT: 0, wishLoaded: false, kind: 'mock', from: null, intro: {} };
+    shown: { safe: 40, reach: 40, dream: 40 }, nfShown: { exam: 30, listen: 30, other: 30, math: 30 }, sel: [], snapOld: {}, panel: false, saveT: 0, wishLoaded: false, kind: 'mock', from: null, intro: {}, hist: {}, avoid: {} };
 }
 // 從歷史「載回新作」：用那一版的成績、篩選、勾的系重建（不覆蓋那一版，再存就是新的一版）
 const arrObj = (a) => { const o = {}; (Array.isArray(a) ? a : []).forEach((x) => { o[x] = true; }); return o; };
@@ -34,7 +34,7 @@ function scFromVersion(v) {
   ldIndex(); const f = v.filters || {};
   S.sc = { scores: Object.assign({}, v.scores || {}), listen: v.listen || '', rows: [], byId: new Map(), groups: arrObj(f.groups), regions: arrObj(f.regions), schools: arrObj(f.schools), q: f.q || '', zone: 'safe',
     shown: { safe: 40, reach: 40, dream: 40 }, sel: (v.picks || []).slice().sort((a, b) => a.rank - b.rank).map((p) => (ldDept(p.deptCode, v.codeYear || v.luodianYear) || {}).id).filter(Boolean),
-    snapOld: {}, panel: false, saveT: 0, wishLoaded: true, kind: v.scoreKind === 'official' ? 'official' : 'mock', from: { seq: v.seq, at: v.createdAt }, intro: {}, autoZone: true };
+    snapOld: {}, panel: false, saveT: 0, wishLoaded: true, kind: v.scoreKind === 'official' ? 'official' : 'mock', from: { seq: v.seq, at: v.createdAt }, intro: {}, hist: {}, avoid: arrObj(f.avoid), nfShown: { exam: 30, listen: 30, other: 30, math: 30 }, autoZone: true };
 }
 // 落點資料檔版本（存進每一版，之後資料更新時看得出是哪一份算的）：caac_history_116.js 的 SHA-1 前 8 碼；拿不到就空（2026-11-12 換 116 前是 caac_history.js）
 async function dataVersion() {
@@ -70,23 +70,30 @@ async function loadWishInto() {
 }
 function scMount() {
   const sc = S.sc, opts = '<option value="">—</option>' + Array.from({ length: 16 }, (_, i) => 15 - i).map((n) => `<option value="${n}">${n}</option>`).join('');
+  // 2026-12-01 落點第一期：115 規定獨立背景載入，漏檔不影響主頁。
+  if (!S.scr115) { S.scr115 = 'loading'; ldScript('caac_115_screen.js?v=20261201').then(() => { S.scr115 = 'ok'; if (S.sc && Object.keys(S.sc.hist || {}).length) Object.keys(S.sc.hist).forEach((id) => scRepaintRow(id)); }).catch(() => { S.scr115 = 'fail'; console.warn('caac_115_screen.js 載入失敗'); }); }
   const fromLine = sc.from ? `<div class="hint" style="margin:0 0 10px">你正在改第 ${esc(sc.from.seq)} 版（${esc(mdOf(sc.from.at))}）。再存就是新的一版，原本那一版不會被蓋掉。 <button type="button" class="linkbtn" data-act="scFresh">改成從我存的成績重排</button></div>` : '';
   view(`${subTabsHtml('new')}${fromLine}<div class="card"><h2>你的成績</h2>
     <p class="muted" style="margin:0 0 8px">學測級分。填幾科算幾科，填了就會馬上算。</p>
+    <p class="muted small" style="margin:0 0 8px">申請入學篩選看的是學測（有些系另看英聽或術科），不看分科測驗，分科成績這裡不用填。</p>
     <div class="scgrid">${SUBJECTS.map((k) => `<div><label for="sc_${k}">${SUBJ_NAME[k]}</label><select id="sc_${k}" data-in="score" data-k="${k}">${opts}</select><div class="band" id="bh_${k}"></div></div>`).join('')}
       <div><label for="sc_listen">英聽</label><select id="sc_listen" data-in="listen"><option value="">—</option><option>A</option><option>B</option><option>C</option><option>F</option></select></div></div>
     <div class="row small" style="margin-top:8px" role="radiogroup" aria-label="這是哪一種成績"><span class="muted">這是：</span><label class="tick"><input type="radio" name="sckind" data-in="kind" value="mock" ${sc.kind !== 'official' ? 'checked' : ''}> 模考或預估</label><label class="tick"><input type="radio" name="sckind" data-in="kind" value="official" ${sc.kind === 'official' ? 'checked' : ''}> 正式學測成績</label></div>
     <div class="small muted" id="sc-saved" style="margin-top:6px"></div></div>
+  <div class="card hidden" id="sc-cmp"></div>
+  <div class="card"><details class="small"><summary>這幾個詞是什麼意思</summary><div style="margin-top:6px"><b>均標</b>：全部考生排在正中間的那個級分，一半的人比這高、一半比這低。</div><div style="margin-top:4px"><b>檢定</b>：系上要求某一科至少要到某個標準（例如均標），沒到就進不了下一關；到了就好，不另外加分。</div><div style="margin-top:4px"><b>保底</b>：你的成績比這個系去年第一階段通過的分數高 1 級分以上，照去年的情況很可能通過。</div><div style="margin-top:4px"><b>正常</b>：跟去年通過的分數差不多（剛好到、或差 1 級分），有機會也有風險。</div><div style="margin-top:4px"><b>夢幻</b>：比去年通過的分數低超過 1 級分，要今年的情況跟去年不一樣才有機會。</div><div style="margin-top:4px">有些系看的是幾科加起來的級分；一個系有好幾個條件時，照最不利的那一項算。這個系要看的科目都是 15 級分時，算保底。</div></details></div>
   <div id="sc-empty" class="card muted">先填成績，這裡就會出現你能去的校系，分成保底、正常、夢幻。</div>
   <div id="sc-res" class="hidden">
     <div class="card"><div class="small muted">你的位置</div><div class="posline" id="sc-pos"></div></div>
     <div class="teach" id="sc-teach"></div>
     <div class="card"><h2>想念哪些學群？</h2><p class="muted small" style="margin:0 0 6px">建議集中在 2 個學群方向，最多不要超過 3 個。括號是你過得了第一階段的系數。</p><div id="sc-groups"></div><div id="sc-gwarn"></div></div>
+    <div class="card"><h2>有沒有不想被看的科目？</h2><p class="muted small" style="margin:0 0 6px">勾了哪一科，清單就只留第一階段不篩、檢定不看、二階也不採計那一科的系。可以跟學群、學校一起用。後面的數字是勾了之後還剩幾系。</p><div id="sc-avoid"></div></div>
     <div class="card"><h2>想去哪些學校？</h2><p class="muted small" style="margin:0 0 6px">先選地區，下面只列你選的學群裡、過得了第一階段的學校。不選就是全部。</p>
       <label class="f">地區</label><div id="sc-regions"></div>
       <label class="f">學校</label><div id="sc-schools"></div>
       <label class="f" for="sc-q">直接找校名或系名</label><input type="text" id="sc-q" data-in="q" placeholder="例如：資訊、臺大" autocomplete="off" value="${esc(sc.q)}"></div>
     <div class="card"><div class="ztabs" id="sc-zones" role="tablist" aria-label="保底、正常、夢幻"></div><div class="small muted" id="sc-zinfo" style="margin-bottom:4px"></div><div id="sc-list" role="tabpanel"></div></div>
+    <details class="card" id="sc-nofill"><summary id="sc-nofill-sum"></summary><div id="sc-nofill-body"></div></details>
   </div>
   <div id="sc-sel" class="selwrap"></div>`);
   SUBJECTS.forEach((k) => { $('sc_' + k).value = sc.scores[k] != null ? String(sc.scores[k]) : ''; });
@@ -101,26 +108,26 @@ const zName = (z) => (z === NA ? '沒有去年資料' : LPN[z]);
 const zCls = (z) => (z === NA ? 'none' : z);
 const rowName = (r) => (r.code === NA ? (r.label || zName(NA)) : LPN[r.code]);   // na 的列寫原因：沒有去年資料／過檢定就進二階／資料待校／今年標準有變
 const SUBJ_CH = { chi: '國文', eng: '英文', math_a: '數A', math_b: '數B', soc: '社會', sci: '自然' };
-// 沒列進清單的系（目前篩選範圍內）：沒考要看的科目、數A／數B 規則待確認
-function skippedLine() {
-  const sk = filteredRows(false, S.sc.skipped || []); if (!sk.length) return '';
-  const miss = sk.filter((x) => x.status === 'missing'), oe = sk.filter((x) => x.status === 'otherExam').length, mr = sk.length - miss.length - oe, subs = {};
-  miss.forEach((x) => x.missing.forEach((k) => { subs[k] = 1; }));
-  const ks = SUBJECTS.filter((k) => subs[k]).map((k) => SUBJ_CH[k] || k);
-  return '另有 ' + sk.length + ' 系沒列進來：' + [miss.length ? miss.length + ' 系要看的科目你沒考（' + ks.join('、') + '）' : '', oe ? oe + ' 系第一階段要看 APCS 或術科成績，學測算不出來' : '', mr ? mr + ' 系檢定數A、數B 都有列，你只過了一科，要找老師一起對簡章' : ''].filter(Boolean).join('；') + '。';
+// 2026-12-01 落點第一期：篩選與不能填清單共用「是否看這科」定義。
+function deptUses(d, k) { return (d.counted || []).includes(k) || !!(d.thresholds && d.thresholds[k]) || !!(d.mults && d.mults[k]) || !!(d.combined && (d.combined.subjs || []).includes(k)); }
+function cmpNum(n) { return n == null ? '—' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1); }
+function cmpHtml() {
+  const sc = S.sc, y = typeof INPUT_YEAR !== 'undefined' ? INPUT_YEAR : '', b = typeof BASIS_YEAR !== 'undefined' ? BASIS_YEAR : '';
+  const cells = (fn) => SUBJECTS.map((k) => `<td>${esc(fn(k))}</td>`).join('');
+  return `<div class="small muted">你的級分放到去年</div><table class="sc-cmp"><thead><tr><th></th>${SUBJECTS.map((k) => `<th>${esc(SUBJ_ABBR[k])}</th>`).join('')}</tr></thead><tbody><tr><th>你今年（${esc(LUODIAN_YEAR)}）</th>${cells((k) => sc.scores[k] == null ? '—' : String(sc.scores[k]))}</tr><tr><th>放到去年（${esc(b)}）大約等於</th>${cells((k) => sc.scores[k] == null ? '—' : cmpNum(convertScore(k, sc.scores[k], y, b)))}</tr></tbody></table>${String(y) === String(b) ? '<p class="small muted">116 學測成績還沒公布，現在先用去年的尺；成績公布後這裡會換算。</p>' : ''}`;
 }
+function avoidHtml() { const sc = S.sc; return SUBJECTS.map((k) => `<label class="tick"><input type="checkbox" data-in="avoid" data-k="${esc(k)}" ${sc.avoid[k] ? 'checked' : ''}> 不看${esc(SUBJ_CH[k])}：${filteredRows(false, null, k).length} 系</label>`).join(''); }
 // 引擎改版後每系一個狀態（assessDept）：檢定未過不列；沒考要看的科目、數A／數B 規則待確認也不列，但記下來在說明列報數；
 // 資料待校、今年標準有變、沒有去年資料、只看檢定 → 'na' 格，列上寫原因（label）。
 function scRows() {
-  const sc = S.sc; sc.rows = []; sc.byId = new Map(); sc.skipped = [];
+  const sc = S.sc; sc.rows = []; sc.byId = new Map(); sc.nofill = [];
   if (!Object.keys(sc.scores).length) return;
   const A = typeof assessDept === 'function';
   for (let i = 0; i < CAAC_DEPTS.length; i++) {
     const d = CAAC_DEPTS[i]; let code, label = '', basis = null, margin = null;
     if (A) {
       const a = assessDept(sc.scores, sc.listen, d);
-      if (a.status === 'fail') continue;
-      if (a.status === 'missing' || a.status === 'mathRule' || a.status === 'otherExam') { sc.skipped.push({ d, status: a.status, missing: a.missing || [] }); continue; }
+      if (a.status === 'fail' || a.status === 'missing' || a.status === 'mathRule' || a.status === 'otherExam') { sc.nofill.push({ d, status: a.status, failed: a.failed || [], missing: a.missing || [] }); continue; }
       if (a.status === 'ok' && a.pred && a.pred.verdict) { code = a.pred.verdict; basis = a.pred.basisYear; margin = a.pred.margin; }
       else { code = NA; label = (typeof STATUS_TEXT !== 'undefined' && STATUS_TEXT[a.status]) || '沒有去年資料'; }
     } else {   // 舊引擎
@@ -132,9 +139,10 @@ function scRows() {
   }
 }
 // 2026-11-08 owner 試用回饋 #7：成績之後先選學群、再選學校，清單才收斂。noSchool＝算學校選項用（不套學校篩選）
-function filteredRows(noSchool, from) {
-  const sc = S.sc, gk = Object.keys(sc.groups).length, rk = Object.keys(sc.regions).length, sk = noSchool ? 0 : Object.keys(sc.schools).length, q = sc.q.trim().toLowerCase();
-  return (from || sc.rows).filter((r) => (!gk || sc.groups[r.d.group]) && (!rk || sc.regions[r.d.region]) && (!sk || sc.schools[r.d.school]) && (!q || (r.d.school + r.d.dept).toLowerCase().includes(q)));
+function filteredRows(noSchool, from, extraAvoid) {
+  const sc = S.sc, gk = Object.keys(sc.groups).length, rk = Object.keys(sc.regions).length, sk = noSchool ? 0 : Object.keys(sc.schools).length, q = sc.q.trim().toLowerCase(), avoid = Object.keys(sc.avoid || {});
+  if (extraAvoid && !avoid.includes(extraAvoid)) avoid.push(extraAvoid);
+  return (from || sc.rows).filter((r) => (!gk || sc.groups[r.d.group]) && (!rk || sc.regions[r.d.region]) && (!sk || sc.schools[r.d.school]) && (!q || (r.d.school + r.d.dept).toLowerCase().includes(q)) && !avoid.some((k) => deptUses(r.d, k)));
 }
 const scNarrowed = () => { const sc = S.sc; return Object.keys(sc.groups).length + Object.keys(sc.schools).length > 0 || !!sc.q.trim(); };
 function bandHints() {
@@ -173,12 +181,77 @@ function teacherLine(fr, cnt) {
   if (!scNarrowed()) return mid + '。先選你想念的學群和學校，範圍小一點，再一系一系看。';
   return mid + '。先圈你想去的，我們再看每一系要什麼。';
 }
+// 2026-12-01 落點第一期：不能填清單純函式，供畫面與離線自測共用。
+function nfMathPending(item) {
+  const f = item.failed || [], maths = f.filter((k) => k === 'math_a' || k === 'math_b');
+  return item.status === 'mathRule' || (item.status === 'fail' && maths.length && f.length === maths.length && mathRuleOf(item.d) !== null);
+}
+function nfWhyMath(item) {
+  const d = item.d, sc = S.sc;
+  return ['math_a', 'math_b'].filter((k) => d.thresholds && d.thresholds[k]).map((k) => {
+    if (sc.scores[k] == null) return `${SUBJ_CH[k]} 沒填`;
+    const gap = LEVEL_IDX[d.thresholds[k]] - getStudentLevel(k, sc.scores[k]);
+    return gap > 0 ? `${SUBJ_CH[k]} 要${d.thresholds[k]}標，你差 ${gap} 級` : `${SUBJ_CH[k]} 到了`;
+  }).join('；');
+}
+function nofillReason(item) {
+  const d = item.d, sc = S.sc, failed = item.failed || [], nonMath = failed.filter((k) => k !== 'listen' && (mathRuleOf(d) === null || (k !== 'math_a' && k !== 'math_b'))), bits = [];
+  nonMath.forEach((k) => { const need = d.thresholds && d.thresholds[k], gap = need == null || sc.scores[k] == null ? '' : `，你差 ${LEVEL_IDX[need] - getStudentLevel(k, sc.scores[k])} 級`; bits.push(`${SUBJ_CH[k]} 要${need}標${gap}`); });
+  if (failed.includes('listen')) bits.push(`英聽要 ${d.listen} 級以上，你是 ${sc.listen} 級`);
+  if (item.status === 'missing' && item.missing && item.missing.length) bits.push(`你沒填${item.missing.map((k) => SUBJ_CH[k]).join('、')}`);
+  if (item.status === 'otherExam') bits.push(d.otherExam === 'apcs' ? '第一階段要看 APCS 成績，學測算不出來' : '第一階段要看術科成績，學測算不出來');
+  return bits.join('；') || nfWhyMath(item);
+}
+function nfRow(item, warn) {
+  const d = item.d, href = `https://www.cac.edu.tw/apply116/system/ColQry_116ApplyxForStudent_F75reOza/html/116_${codeOf(d.id)}.htm?v=1.0`, why = warn ? `數A、數B 都列在檢定；${nfWhyMath(item)}` : nofillReason(item);
+  return `<div class="nfrow"><b>${esc(d.school)} ${esc(d.dept)}</b> <span class="nfwhy">${esc(why)}</span>${warn ? ' <span class="pill nfwarn">資格規則待確認</span>' : ''} <a href="${esc(href)}" target="_blank" rel="noopener">簡章</a></div>`;
+}
+function nofillParts(items) {
+  const math = items.filter(nfMathPending), normal = items.filter((x) => !nfMathPending(x));
+  return {
+    exam: normal.filter((x) => x.status === 'fail' && (x.failed || []).some((k) => k !== 'listen')),
+    listen: normal.filter((x) => x.status === 'fail' && (x.failed || []).length === 1 && x.failed[0] === 'listen'),
+    other: normal.filter((x) => x.status === 'missing' || x.status === 'otherExam'), math
+  };
+}
+function nfSection(key, title, list, pending) {
+  const shown = (S.sc.nfShown && S.sc.nfShown[key]) || 30, slice = list.slice(0, shown);
+  let rows = slice.length ? slice.map((x) => nfRow(x, pending && nfMathPending(x))).join('') : '<div class="muted small">沒有。</div>';
+  if (pending) { const p = slice.filter(nfMathPending); if (p.length) rows = slice.filter((x) => !nfMathPending(x)).map((x) => nfRow(x, false)).join('') + `<h3 class="small">資格規則待確認（${p.length} 系）：這幾系的檢定同時列數A、數B，要兩科都到還是擇一，還在對簡章。</h3>` + p.map((x) => nfRow(x, true)).join(''); }
+  return `<section class="nfsec"><h3>${esc(title)}（${list.length} 系）</h3>${rows}${list.length > shown ? `<button type="button" class="btn sm ghost" data-act="nfmore" data-sec="${key}">再看 30 系（還有 ${list.length - shown} 系）</button>` : ''}</section>`;
+}
+function nofillHtml(items) {
+  const p = nofillParts(items), narrowed = Object.keys(S.sc.groups || {}).length || Object.keys(S.sc.regions || {}).length || Object.keys(S.sc.schools || {}).length || S.sc.q || Object.keys(S.sc.avoid || {}).length, shown = (S.sc.nfShown && S.sc.nfShown.math) || 30, slice = p.math.slice(0, shown), math = p.math.length ? `<h3 class="small">資格規則待確認（${p.math.length} 系）：這幾系的檢定同時列數A、數B，要兩科都到還是擇一，還在對簡章。</h3>${slice.map((x) => nfRow(x, true)).join('')}${p.math.length > shown ? `<button type="button" class="btn sm ghost" data-act="nfmore" data-sec="math">再看 30 系（還有 ${p.math.length - shown} 系）</button>` : ''}` : '';
+  return `<p class="small">依 116 簡章，你目前不符合下面這些系的第一階段資格。檢定是用 115 年五標暫估，116 五標公布後會重算；每一系都附簡章連結，請以簡章為準。${narrowed ? '只列目前篩選範圍內的系。' : ''}</p>${nfSection('exam', '學測檢定沒過', p.exam).replace('</section>', math + '</section>')}${nfSection('listen', '英聽沒過', p.listen)}${nfSection('other', '要看 APCS、術科，或你沒填的科目', p.other)}`;
+}
+function histEmpty(h) { return !h || (!h.quota && !h.passStandard && !h.passCombo && !h.passTotal); }
+function histScreen(d) { return typeof CAAC_115_SCREEN === 'undefined' || !d.match115 ? null : CAAC_115_SCREEN[d.match115]; }
+function histFilter(m, c) {
+  const a = SUBJECTS.filter((k) => m && m[k]).map((k) => `${SUBJ_ABBR[k]}×${m[k]}`);
+  if (c && (c.subjs || []).length) a.push(`${c.subjs.map((k) => SUBJ_ABBR[k]).join('+')}×${c.mult}`);
+  return a.length ? a.join('<br>') : (m || c ? '只看檢定' : '沒有資料');
+}
+function histPass(h) {
+  if (!h) return '沒有資料'; const a = SUBJECTS.filter((k) => h.passStandard && (h.passStandard[k] != null || (k === 'sci' && h.passStandard.nat != null))).map((k) => `${SUBJ_ABBR[k]} ${h.passStandard[k] != null ? h.passStandard[k] : h.passStandard.nat}`);
+  (h.passCombo || []).forEach((x) => a.push(`${(x.subjects || []).map((k) => k === 'math' ? '數學' : SUBJ_ABBR[k === 'nat' ? 'sci' : k] || k).join('+')} ${x.threshold}`)); if (h.passTotal != null) a.push(`總和 ${h.passTotal}`);
+  return a.length ? a.join('<br>') : '沒有資料';
+}
+function histStudent115(h) {
+  const sc = S.sc, ks = new Set(); SUBJECTS.forEach((k) => { if (h && h.passStandard && (h.passStandard[k] != null || (k === 'sci' && h.passStandard.nat != null))) ks.add(k); }); (h && h.passCombo || []).forEach((x) => (x.subjects || []).forEach((k) => ks.add(k === 'nat' ? 'sci' : k)));
+  const a = Array.from(ks).filter((k) => sc.scores[k] != null).map((k) => `${SUBJ_ABBR[k]} ${cmpNum(convertScore(k, sc.scores[k], INPUT_YEAR, '115'))}`); return a.length ? a.join('<br>') : '—';
+}
+function histModel(d) { const hs = typeof CAAC_HISTORY === 'undefined' ? {} : (CAAC_HISTORY[d.id] || {}), h115 = hs[115] || hs['115'], screen = histScreen(d); return { hs, h115, screen, empty: { 113: histEmpty(hs[113] || hs['113']), 114: histEmpty(hs[114] || hs['114']), 115: histEmpty(h115) && !screen } }; }
+function histHtml(d) {
+  const x = histModel(d), years = [113, 114, 115, 116], rows = [['名額', (y) => { const h = x.hs[y] || x.hs[String(y)]; return y === 115 ? ((x.h115 && x.h115.quota) || (x.screen && x.screen.q) || '沒有資料') : y === 116 ? d.quota : (h && h.quota) || '沒有資料'; }], ['第一階段篩什麼', (y) => y === 115 ? (x.screen ? histFilter(x.screen.m, x.screen.c) : '沒有資料') : y === 116 ? histFilter(d.mults, d.combined) : '—'], ['實際通過分數', (y) => y === 116 ? '還沒有' : histPass(x.hs[y] || x.hs[String(y)])], ['你放到那一年大約', (y) => y === 115 ? histStudent115(x.h115) : '—']];
+  const tr = rows.map((row, ri) => `<tr><th>${row[0]}</th>${years.map((y) => x.empty[y] ? (ri ? '' : `<td rowspan="4">這一年沒有資料</td>`) : `<td>${row[1](y)}</td>`).join('')}</tr>`).join('');
+  return `<table class="dhist-table"><caption>${d.changed ? '<span class="pill">今年標準有變</span>' : ''}</caption><thead><tr><th></th>${years.map((y) => `<th>${y === 116 ? '116（今年簡章）' : y}</th>`).join('')}</tr></thead><tbody>${tr}</tbody></table><p class="small muted">113、114 核對中。通過分數是各系第一階段篩選的最低級分；116 要等今年篩選結果出來才有。</p>`;
+}
 function rowHtml(r) {
-  const d = r.d, on = S.sc.sel.includes(d.id), open = !!S.sc.intro[d.id];
+  const d = r.d, on = S.sc.sel.includes(d.id), open = !!S.sc.intro[d.id], hist = !!S.sc.hist[d.id];
   return `<div class="drow-w" data-row="${esc(d.id)}"><label class="drow${S.sc.sel.length >= 6 && !on ? ' full' : ''}"><input type="checkbox" data-in="pick" data-id="${esc(d.id)}" ${on ? 'checked' : ''} aria-label="選 ${esc(d.school + ' ' + d.dept)}">
     <span class="dmain"><b>${esc(d.school)} ${esc(d.dept)}</b> <span class="lp ${zCls(r.code)}">${esc(rowName(r))}</span><span class="muted small" style="display:block">${esc(s2Line(d.stage2))}</span></span></label>
-    <button type="button" class="btn sm ghost introbtn" data-act="intro" data-id="${esc(d.id)}" aria-expanded="${open}">這系在做什麼</button>
-    ${open ? `<div class="dintro">${introHtml(d)}</div>` : ''}</div>`;
+    <button type="button" class="btn sm ghost introbtn" data-act="intro" data-id="${esc(d.id)}" aria-expanded="${open}">這系在做什麼</button><button type="button" class="btn sm ghost histbtn" data-act="hist" data-id="${esc(d.id)}" aria-expanded="${hist}">歷年門檻</button>
+    ${open ? `<div class="dintro">${introHtml(d)}</div>` : ''}${hist ? `<div class="dhist">${histHtml(d)}</div>` : ''}</div>`;
 }
 // 「這系在做什麼」（設計稿 §4.1，B3 預設）：只用專案裡已有、查得到出處的資料；外部科系介紹要先查證、owner 點頭才接（L6a）
 function introHtml(d) {
@@ -198,10 +271,12 @@ async function deptInfo(codes) {
 ACT.intro = async (el) => {
   const sc = S.sc, id = el.dataset.id, r = sc.byId.get(id); if (!r) return;
   sc.intro[id] = !sc.intro[id];
-  const repaint = () => { const w = document.querySelector(`.drow-w[data-row="${CSS.escape(id)}"]`); if (w) w.outerHTML = rowHtml(r); };
+  const repaint = () => scRepaintRow(id);
   repaint();
   if (sc.intro[id]) { try { await deptInfo([codeOf(id)]); } catch (e) { /* 查不到就只顯示前端已有的學群與二階 */ if (S.dinfo && !(codeOf(id) in S.dinfo.items)) S.dinfo.items[codeOf(id)] = null; } repaint(); }
 };
+function scRepaintRow(id) { const r = S.sc && S.sc.byId.get(id), w = document.querySelector(`.drow-w[data-row="${CSS.escape(id)}"]`); if (r && w) w.outerHTML = rowHtml(r); }
+ACT.hist = (el) => { const sc = S.sc, id = el.dataset.id; sc.hist[id] = !sc.hist[id]; scRepaintRow(id); };
 ACT.scFresh = () => { S.sc = null; route(); };
 IN.kind = (el) => { S.sc.kind = el.value === 'official' ? 'official' : 'mock'; };
 function scFilterPills() {
@@ -214,6 +289,7 @@ function scFilterPills() {
   Object.keys(sc.schools).forEach((s) => { if (!scnt.has(s)) scnt.set(s, 0); });
   const list = Array.from(scnt.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
   $('sc-schools').innerHTML = `<button type="button" class="pill ${ns ? '' : 'on'}" data-act="sch" data-s="">全部學校</button>` + list.map(([s, n]) => `<button type="button" class="pill ${sc.schools[s] ? 'on' : ''}" data-act="sch" data-s="${esc(s)}">${esc(s)}（${n}）</button>`).join('');
+  $('sc-avoid').innerHTML = avoidHtml();
   renderGroupWarn();
 }
 function scRender() {
@@ -224,7 +300,10 @@ function scRender() {
   const zones = cnt.na || sc.zone === NA ? ZONES.concat(NA) : ZONES;
   // 按鈕的名字不靠裡面那顆一個字的色塊（讀屏與無障礙樹會把它丟掉，只剩數字）：aria-label 寫完整字
   $('sc-zones').innerHTML = zones.map((z) => `<button type="button" role="tab" aria-selected="${sc.zone === z}" aria-controls="sc-list" aria-label="${zName(z)} ${cnt[z]} 系" class="ztab ${sc.zone === z ? 'on' : ''}" data-act="zone" data-z="${z}"><span class="lp ${zCls(z)}">${zName(z)}</span> ${cnt[z]}</button>`).join('');
-  $('sc-zinfo').textContent = `通過第一階段檢定：${fr.length} 系（保底 ${cnt.safe}／正常 ${cnt.reach}／夢幻 ${cnt.dream}${cnt.na ? '／沒有去年資料 ' + cnt.na : ''}）${skippedLine() ? '　' + skippedLine() : ''}`;
+  const nf = filteredRows(false, sc.nofill || []);
+  $('sc-zinfo').textContent = `通過第一階段檢定：${fr.length} 系（保底 ${cnt.safe}／正常 ${cnt.reach}／夢幻 ${cnt.dream}${cnt.na ? '／沒有去年資料 ' + cnt.na : ''}）${nf.length ? `　另有 ${nf.length} 系今年不能填，列在清單最下面。` : ''}`;
+  $('sc-nofill').classList.toggle('hidden', !nf.length);
+  if (nf.length) { $('sc-nofill-sum').textContent = `今年你不能填的系：${nf.length} 系（暫估）`; $('sc-nofill-body').innerHTML = nofillHtml(nf); }
   if (sc.autoZone) { sc.autoZone = false; if (!cnt[sc.zone]) { const z = zones.find((k) => cnt[k]); if (z) { sc.zone = z; return scRender(); } } }
   const list = fr.filter((r) => r.code === sc.zone), n = sc.shown[sc.zone] || 40;
   if (!scNarrowed()) { $('sc-list').innerHTML = '<div class="hint">先選學群或學校。</div>'; return; }
@@ -236,10 +315,11 @@ function scRecalc() {
   const sc = S.sc; scRows(); bandHints();
   const has = Object.keys(sc.scores).length > 0;
   $('sc-empty').classList.toggle('hidden', has); $('sc-res').classList.toggle('hidden', !has);
+  $('sc-cmp').classList.toggle('hidden', !has); if (has) $('sc-cmp').innerHTML = cmpHtml();
   if (has) { renderPos(); scFilterPills(); scRender(); }
   renderSel();
 }
-const scResetShown = () => { S.sc.shown = { safe: 40, reach: 40, dream: 40 }; S.sc.autoZone = true; };   // 篩選或成績一變：目前這格沒有系就自動跳到有系的那格
+const scResetShown = () => { S.sc.shown = { safe: 40, reach: 40, dream: 40 }; S.sc.nfShown = { exam: 30, listen: 30, other: 30, math: 30 }; S.sc.autoZone = true; };   // 2026-12-01 落點第一期：篩選或成績一變同時重設不能填清單
 // 成績存檔：停手 0.7 秒才存，換頁前會立刻補存
 // 2026-11-09 Codex 審查 P1-3：成績存檔排隊一個一個送（每次送出當下的成績），前一個還沒回來就不送下一個，舊成績不會晚到蓋掉新成績
 let scoreChain = Promise.resolve();
@@ -260,9 +340,11 @@ IN.score = (el) => {
   scResetShown(); scSchedule(); scRecalc();
 };
 IN.listen = (el) => { S.sc.listen = el.value; scResetShown(); scSchedule(); scRecalc(); };
+IN.avoid = (el) => { const sc = S.sc, k = el.dataset.k; if (el.checked) sc.avoid[k] = true; else delete sc.avoid[k]; scResetShown(); scFilterPills(); scRender(); };
 IN.q = (el) => { S.sc.q = el.value; scResetShown(); scFilterPills(); scRender(); };
 ACT.zone = (el) => { S.sc.zone = el.dataset.z; scRender(); };
 ACT.more = () => { const sc = S.sc; sc.shown[sc.zone] = (sc.shown[sc.zone] || 40) + 40; scRender(); };
+ACT.nfmore = (el) => { const sc = S.sc, k = el.dataset.sec; sc.nfShown[k] = (sc.nfShown[k] || 30) + 30; scRender(); };
 ACT.grp = (el) => {
   const sc = S.sc, g = el.dataset.g, before = Object.keys(sc.groups).length;
   if (!g) sc.groups = {}; else if (sc.groups[g]) delete sc.groups[g]; else sc.groups[g] = true;
@@ -420,7 +502,7 @@ function scPayload() {
     return { deptId: id, deptCode: codeOf(id), rank: i + 1, group: d.group || null, code: r && r.code !== NA ? r.code : null, basisYear: r && r.basis ? parseInt(r.basis, 10) : null, margin: r && r.margin != null ? r.margin : null };
   });
   return { scoreKind: sc.kind === 'official' ? 'official' : 'mock', scores: Object.assign({}, sc.scores), listen: sc.listen || null,
-    filters: { groups: Object.keys(sc.groups), regions: Object.keys(sc.regions), schools: Object.keys(sc.schools), q: sc.q.trim() },
+    filters: { groups: Object.keys(sc.groups), regions: Object.keys(sc.regions), schools: Object.keys(sc.schools), q: sc.q.trim(), avoid: Object.keys(sc.avoid || {}) },
     picks, counts: { passed: fr.length, safe: cnt.safe, reach: cnt.reach, dream: cnt.dream }, rules: AP.ruleSummary(picks, Object.keys(sc.groups).length),
     luodianYear: LUODIAN_YEAR, openYear: OPEN_YEAR, channel: CHANNEL, dataVersion: S.dataVer || null };
 }

@@ -5,11 +5,18 @@ var DOCS = ['N', 'O', 'P', 'Q'];
 var DOC_SHORT = { N: 'N 多元表現綜整心得', O: 'O 高中學習歷程反思', P: 'P 就讀動機', Q: 'Q 未來學習計畫與生涯規劃' };   // 2026-11-25 第 1 批 N10：116 簡章原名（owner 第 4 題甲）
 // 2026-11-25 第 1 批 N04、N10（14_ 第 0 節；12_ 第 3 節 a；owner 第 3 題甲）：全站一套狀態字與按鈕字。[狀態字, 按鈕字, 小字]；
 //   sysOn＝雲端「系統整理」功能開著（學生頁 write.js 的 aiIsOff 反過來）：那時 assignment／feedback／self_check 三種寫「整理中」，關著寫「等老師」
-var STEP = { warmup: ['還沒開始', '開始', ''], interviewing: ['輪到你', '去回答', '有一題等你回答'], submission_pending: ['輪到你', '去寫答案', '題目出來了'],
-  draft_open: ['輪到你', '去寫', ''], feedback_published: ['輪到你', '去看', '回覆出來了'], review_pending: ['等老師', '看一下', ''], finalized: ['定稿', '看稿', ''] };
-function stepFor(state, sysOn) {
-  if (state === 'assignment_pending' || state === 'feedback_pending' || state === 'self_check_pending') return [sysOn ? '整理中' : '等老師', '看一下', ''];
-  return STEP[state] || ['還沒開始', '開始', ''];
+// NOPQ 稿的狀態字：學生頁、老師頁、後台各放一份，內容逐字相同（用詞表 v0.1 C 組）
+const NOPQ_STATE_TEXT = { warmup: '還沒開始', interviewing: '問答中', assignment_pending: '問答中', submission_pending: '問答中', feedback_pending: '問答中', feedback_published: '問答中', draft_open: '寫稿中', self_check_pending: '檢查中', review_pending: '待批改', finalized: '定稿', exported: '已匯出' };
+const nopqStateText = (state, lastDecision) => (state === 'draft_open' && lastDecision === 'return' ? '已退回' : NOPQ_STATE_TEXT[state] || '');
+// 2026-11-28 用詞表 v0.1 B、C 組：狀態字一律讀上面那張表（這兩行在這個函式區塊裡面，不是全頁的名稱；對外用 NG.STATE_TEXT／NG.stateText）；
+//   原本的「輪到你」「等老師」移到第三格小字；按鈕字照 B 組五種：去寫／去回答／去改／看老師的話／看
+var STEP = { warmup: [NOPQ_STATE_TEXT.warmup, '去寫', ''], interviewing: [NOPQ_STATE_TEXT.interviewing, '去回答', '輪到你：有一題等你回答'], submission_pending: [NOPQ_STATE_TEXT.submission_pending, '去寫', '輪到你：題目出來了'],
+  draft_open: [NOPQ_STATE_TEXT.draft_open, '去寫', '輪到你'], feedback_published: [NOPQ_STATE_TEXT.feedback_published, '看老師的話', '輪到你：老師的話出來了'], review_pending: [NOPQ_STATE_TEXT.review_pending, '看', '等老師'], finalized: [NOPQ_STATE_TEXT.finalized, '看', ''] };
+function isReturnedDraft(doc) { return !!doc && doc.state === 'draft_open' && doc.lastReviewDecision === 'return'; }
+function stepFor(state, sysOn, doc) {
+  if (isReturnedDraft(doc)) return [nopqStateText(doc.state, doc.lastReviewDecision), '去改', '看老師的話再改'];   // 上次是退回（NG.isReturnedDraft）＝已退回
+  if (state === 'assignment_pending' || state === 'feedback_pending' || state === 'self_check_pending') return [nopqStateText(state), '看', sysOn ? '系統整理中' : '等老師'];
+  return STEP[state] || (NOPQ_STATE_TEXT[state] ? [NOPQ_STATE_TEXT[state], '看', ''] : [(doc && doc.stateLabel) || NOPQ_STATE_TEXT.warmup, '去寫', '']);   // 表上對照不到的狀態：顯示後端給的字
 }
 var LPN = { safe: '保底', reach: '正常', dream: '夢幻' };   // 2026-11-09 owner 改名
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -63,10 +70,10 @@ var WORDS = {
   uncheckedDigest: '這系去年學校指引的題目我們正在重新核對，寫之前先看官方原文（連結在下方）。',
   uncheckedDoc: '這系去年學校指引的題目我們正在重新核對，寫之前先看官方原文。',   // 寫稿頁對照欄（P、Q 單系）
   uncheckedMulti: '這幾系去年學校指引的題目我們正在重新核對，寫之前先看各系官方原文。',   // 寫稿頁對照欄（N、O 多系）
-  uncheckedNoUrl: '這系去年學校指引的題目我們正在重新核對，寫之前先到「審查資料準備指引說明」點官方原文。',   // P、Q 卡沒有對照欄時
+  uncheckedNoUrl: '這系去年學校指引的題目我們正在重新核對，寫之前先到「審查資料準備指引」點官方原文。',   // P、Q 卡沒有對照欄時
   officialLink: '看官方原文',
-  officialMissing: '官方連結還沒有，請看校系分則。',
-  noGuide: '這系還沒有學校的準備指引（學校沒公開，或我們還沒拿到），先看校系分則。',   // 只有「該系根本沒有 115 指引」才講沒有
+  officialMissing: '官方連結還沒有，請看簡章原文裡這個系那一段。',
+  noGuide: '這系還沒有學校的準備指引（學校沒公開，或我們還沒拿到），先看簡章原文裡這個系那一段。',   // 只有「該系根本沒有 115 指引」才講沒有
   checkedNone: '去年（{y}）學校指引沒有 {k} 的題目。',   // 只有後端 promptsNone＝true（過了新檢查、這一篇確定沒題目）才講沒有（11-18 主線第二次驗收 P1；第三次裁定加年份）
   checkedPending: '去年（{y}）學校指引裡這一篇的題目還在逐條核對，寫之前先看官方原文。',   // 過了檢查、但題目被收起（待複核、共用題目扣住）；不點名、不講沒有（11-18 主線第三次裁定定稿）
   sameCell: '學校把 {codes} 寫在同一格',   // 共用的說明（appliesTo 兩項以上）後面的小標記（11-18 主線第三次裁定定稿）
@@ -91,8 +98,7 @@ var WORDS = {
   zPrep: '從學習歷程檔案挑的',           // 11-19 改，待楊老師確認（舊句見設計稿 5.1）
   zOther: '其他資料',
   notYet: '這一篇現在還不能在這裡寫。先照題目寫在自己的檔案裡。',   // 11-19 改，待楊老師確認（舊：這一篇還不能在 NOPQ通 裡寫，先照題目準備）。11-20 起只在呼叫端沒給系碼時才用（正常頁面都換成下面兩顆鈕）
-  startWrite: '開始', /* 2026-11-25 第 1 批 N04：跟全站狀態表同一個按鈕字（原：開始寫） */   // 11-20 審查資料第二步（28t）：R 以後要寫的（自傳、小論文…）在這裡寫
-  contWrite: '繼續寫',
+  startWrite: '去寫', /* 2026-11-28 用詞表 v0.1 B 組：可以動筆一律〔去寫〕（11-25 原：開始；更早：開始寫） */   // 11-20 審查資料第二步（28t）：R 以後要寫的（自傳、小論文…）在這裡寫
   xChanged: '題目換了',   // 11-20（28u）：已經開寫的那一篇，學校的題目換了
   hintUpload: '作品或影音',
   hintSchoolForm: '到這一系的網站下載表格，填好照學校說的方式交。',   // 11-19 改，待楊老師確認（舊：學校指定的表格）
@@ -111,8 +117,8 @@ var WORDS = {
   // ── 2026-11-21 審查資料項目模型第三步（OUTPUTS/uiux_plan_20261119/04_項目模型第三步_畫面規格_v0.1.md；新句子清單見第 14.2 節，照「先推再微調」）──
   dpHiddenNote: '「{t}」你已經收起來了，這張清單裡也拿掉了。',   // 11-22 A4（規格 4.4）：收起來的那一件，那一系的頁面下次打開寫一次
   dlvDeptAll: '看這一系全部要交的',   // 11-22 A4（規格 14.1）：寫稿頁「我要交的」每一系多一行連結，連到這一系那一頁
-  st3Loading: '讀取中，第一次打開會比較久。', st3LoadFail: '沒讀到。請檢查網路，再按一次。', st3Retry: '再讀一次',
-  st3SaveFail: '剛剛那一下沒存到。請檢查網路，再按一次。', st3Saved: '存好了',
+  st3Loading: '讀取中，第一次打開會比較久。', st3LoadFail: '沒讀到。請檢查網路，再按一次。', st3Retry: '再試一次',
+  st3SaveFail: '剛剛那一下沒有儲存成功。請檢查網路，再按一次。', st3Saved: '已儲存',
   dpBack: '回各系要交什麼', dpProgress: '要寫 {w} 篇，定稿 {f} 篇\n要勾的 {p} 件\n表格證明 {c}／{t}',   // 2026-11-25 第 1 批 N25-02、N31-05
   dpNotReady: '這一系今年要交什麼，我們還沒整理好。先看簡章原文。', dpSeeRules: '看簡章原文', dpNotWish: '這一系不在你現在的志願裡。',
   dpListed: '這一系的簡章列了：{list}', dpPickedTitle: '我打算勾的（{n}／{limit}）', dpPickedFull: '我打算勾的（{limit}／{limit}，滿了）',
@@ -138,7 +144,7 @@ var WORDS = {
   scIntro: '這幾樣不在這裡交。準備好了就打勾，你和老師都看得到還缺什麼。', scReady: '準備好了', scDoneAt: '{d} 打勾的', scSkip: '這一項我不交',
   scSkipped: '你選了不交。', scUndo: '改回來', scAllDone: '都準備好了', scGo: '去打勾',
   miTitle: '我的學習歷程', miIntro: '' /* 2026-11-25 第 1 批 N16-07：拿掉解釋版面的句子（原：上面是…；下面是…） */, miTop: '學習歷程檔案（學校系統裡的）',
-  miTopIntro: '把學校系統裡已經有的放進來，老師才能幫你挑每一系要勾哪幾件。內容照原樣放，不用重寫。', miTeacherSees: '你放進來的，你的老師都看得到。',
+  miTopIntro: '把學校系統裡已經有的放進來，老師才能幫你挑每一系要勾哪幾件。內容照原樣放，不用重寫。', miTeacherSees: '課程學習成果、多元表現要按「交給老師」，老師才看得到。',
   miARef: '放進來是給老師參考用的。', miCount: '你放進來 {n} 件。', miByTeacher: '{t}幫你標的', miTagBtn: '標代碼',
   miUnclassified: '還沒分類的（{n}）', miUnclassHint: '先選它是哪一類，才會出現在上面。', miPickKind: '選類別', miPut: '放一件進來',
   miBottom: '申請時寫的', miBottomIntro: '這幾篇不在學校系統裡，是申請時才寫的。點一篇，就到「撰寫NOPQ」。', miShared: '全部志願共用一篇',
@@ -273,6 +279,34 @@ function isQ(p) {
 function sharedQ(p, x) { return !!p && isQ(p) && Array.isArray(p.appliesTo) && p.appliesTo.length > 1 && !(x && x.reviewed === true); }
 // 共用的說明照畫（學校原文本來就寫在同一格），後面加小標記（主線 11-18 第二次裁定第 3 題）
 function sameCellTag(p) { return p && Array.isArray(p.appliesTo) && p.appliesTo.length > 1 ? ' <span class="muted small">（' + esc(fill(WORDS.sameCell, { codes: p.appliesTo.join('、') })) + '）</span>' : ''; }
+// 2026-11-28 人設實測第一批第 7 條：學校的一句話若是「含A、B與C」這種把幾個名詞串起來的樣子，才拆成編號條列；原則是寧可不拆也不要拆錯。
+//   任何一條不符合就回 null＝整句原樣顯示。學校的字一個都不改，只換成條列的排法；規則與試拆結果見工單 CHANGES.md。
+var LIST_W = { lead: '學校要你寫到這幾件：', yearNote: '以 116 學年簡章為準；115 學年的學校指引當參考。' }, LIST_NUM = '①②③④⑤⑥⑦⑧';
+var LIST_LEAD = /^(?:內容)?(?:必須包含|須包含|需包含|應包含|必須含|須含|需含|應含|必含|包含|包括|含)\s*[：:]?\s*/;
+var LIST_HEAD = /^(\d{1,2}\s*[.．、]\s*)?([^：:（）()、，,。；;？?]{1,16}[（(][A-Za-z](?:\.[^）)]{1,14})?[）)]\s*[：:]\s*)?/;   // 句子前面「2.」「學習歷程自述(P.就讀動機)：」這種標號、標題原樣留著，不算括號說明
+var LIST_BAD_ALL = /[0-9０-９（）()【】\[\]「」『』《》〈〉“”"'‘’<>，,。；;：:？?！!\/／＋+&＆.．~～\-－—…·・\n]|[一二兩三四五六七八九十百千萬]+\s*(?:字|頁|項|件|篇|張|分|個|次|年|人|門|科|種|類|點|條|題|份)|或|以內|以下|以上|以外|至少|至多|不超過|為限|限|例如|比如|其他|其餘|另|並|同時|等|(?<!申)請|須|需|必|可|應|不|無|勿|禁|若|如|則|且|皆|均|各|每|共|參與|和平|和諧|和解|和氣|溫和|平和|柔和|附和|調和|共和|普及|及格|及時|及早|波及|涉及|提及|企及|言及|論及|談及|觸及|牽及|累及|與眾|與其|及其|和其|與本|與貴/;
+var LIST_BAD_ITEM = /^[請須需要應可宜得不無勿禁限若如則並且另皆均各每共是在對從為把被將能會有具以之]|的|之|說明|論述|闡述|分享|描述|提出|敘述|撰寫|陳述|回答|附|繳|提供|上傳|填|列出|列舉|寫|談|講|表達|呈現|展現|證明|包含|包括|含|有|是|在|對|為|把|被|將|能|會|要|讓|使|做|作為|透過|藉由|關於|針對|如何|為何|什麼|怎麼|是否/;
+function splitList(text) {   // 回 { head, items }（head＝句子前面原樣保留的標號或標題，沒有就空字串）；不能拆回 null
+  if (typeof text !== 'string') return null;
+  var s = text.replace(/\s+/g, ' ').trim(), pm = s.match(LIST_HEAD), head = pm ? pm[0] : '', body = s.slice(head.length).replace(/[。.]\s*$/, '').trim();
+  var lm = body.match(LIST_LEAD); if (!lm) return null;   // 一定要有「含／包含／包括／須含」這類引導詞，沒有就不拆
+  body = body.slice(lm[0].length).trim();
+  if (!body || LIST_BAD_ALL.test(body) || !/、|以及|與|及|和/.test(body)) return null;
+  var items = body.split(/\s*(?:、|以及|與|及|和)\s*/).map(function (t) { return t.trim(); });
+  if (items.length < 2 || items.length > 8) return null;
+  for (var i = 0; i < items.length; i++) {
+    var n = Array.from(items[i]).length;
+    if (n < 2 || n > 12 || LIST_BAD_ITEM.test(items[i]) || items.indexOf(items[i]) !== i) return null;
+  }
+  return { head: head.trim(), items: items };
+}
+function listHtml(text) {   // 畫學校的一句話：拆得了＝前面一句＋編號條列，拆不了＝原樣
+  var r = splitList(text); if (!r) return esc(text);
+  return (r.head ? esc(r.head) + ' ' : '') + '<div class="small">' + esc(LIST_W.lead) + '</div><ul class="plain">' + r.items.map(function (t, i) { return '<li>' + LIST_NUM.charAt(i) + ' ' + esc(t) + '</li>'; }).join('') + '</ul>';
+}
+// 年度不同：這一塊裡同時有 115 學年的學校指引與 116 簡章的句子（每句的 year；舊資料沒帶 year 時，sg: 開頭＝學校指引、年份未知，其餘當 116 簡章）
+function promptYear(p) { if (!p || typeof p !== 'object') return null; var y = Number(p.year); return isFinite(y) && y > 0 ? y : String(p.sourceId || '').indexOf('sg:') === 0 ? null : 116; }
+function yearNoteHtml(list) { var ys = (list || []).map(promptYear); return ys.indexOf(115) >= 0 && ys.indexOf(116) >= 0 ? '<div class="muted small">' + esc(LIST_W.yearNote) + '</div>' : ''; }
 function prompt116(x) { return (Array.isArray(x.prompts) ? x.prompts : []).filter(function (p) { return p && p.text && isQ(p) && !sharedQ(p, x); }); }
 // 四區（設計稿 5.1）：write＝N、O、P、Q 與 R 之後要寫的（N 一律在這一區：簡章註 3，N 是考生自己做 PDF 另外上傳的，資料裡 N 標在多元表現那一組也一樣）；
 // portfolio＝A–M，從學習歷程檔案挑；school＝學校表格、作品、證明、推薦函，照學校說的方式交；other＝其他資料。
@@ -317,7 +351,7 @@ function renderZones116(gi, o) {
     if (!(x.code > 'Q') || !o.deptCode) return '';
     var d = (Array.isArray(o.docs) ? o.docs : []).filter(function (z) { return z && z.nopqType === 'X_extraWriting' && z.itemCode === x.code && String(z.deptCode) === String(o.deptCode); })[0];
     var flag = d && d.promptFlag === 'changed' ? ' <span class="pill warn">' + esc(WORDS.xChanged) + '</span>' : '';   // 28u
-    return d ? flag + ' <a class="btn sm" href="#/doc/' + esc(d.caseDocId) + '">' + esc(stepFor(d.state, o.sysOn)[1]) + '</a>'
+    return d ? flag + ' <a class="btn sm" href="#/doc/' + esc(d.caseDocId) + '">' + esc(stepFor(d.state, o.sysOn, d)[1]) + '</a>'
       : ' <button type="button" class="btn sm" data-act="openExtra" data-dept="' + esc(o.deptCode) + '" data-code="' + esc(x.code) + '">' + esc(WORDS.startWrite) + '</button>';
   };
   if (w.length) h += '<div class="gline"><span class="k">' + esc(WORDS.zWrite) + '</span><ul class="plain">' + w.map(function (x) { return li(x, x.code > 'Q' && !o.deptCode ? WORDS.notYet : '', xBtn(x)); }).join('') + '</ul></div>';
@@ -350,19 +384,21 @@ function focusDeptHtml(dp, L, full) {
   var st = dp.listed116 ? (/選繳/.test(dp.needQuote116 || '') ? 'cacOpt' : 'cac') : dp.required === true || dp.required === false ? 'guide' : '';
   var req = st ? needPill(L, st) : '', unc = dp.checked !== true, uncShow = focusUncShown(dp), y115 = (dp.guideYear || 115) + ' 學校指引';
   var link = safeUrl(dp.guideUrl) ? ' <a href="' + esc(dp.guideUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(WORDS.officialLink) + '</a>' : '';
-  var li = function (x) { return '<li>' + esc(x.text) + sameCellTag(x) + yrTag(srcLabel(x)) + '</li>'; };
+  var li = function (x) { return '<li>' + listHtml(x.text) + sameCellTag(x) + yrTag(srcLabel(x)) + '</li>'; };
   // 11-18 主線第二次驗收 P1：「沒有」只能來自正面事實——後端 promptsNone＝true 才講 checkedNone；過了檢查但沒題目可給（待複核、共用題目扣住、舊後端沒給旗標）講 checkedPending
   var pend = !unc && !qs.length && dp.promptsNone !== true, none = !unc && !qs.length && dp.promptsNone === true;
   if (!full) {
     return '<div class="fdept"><b>' + (dp.rank ? esc(dp.rank) + '. ' : '') + esc((dp.schoolName || '') + ' ' + (dp.name || '')) + '</b> ' + req
       + (qs.length ? '<div class="small">' + esc(WORDS.focusAskShort) + '</div><ul class="plain">' + qs.map(li).join('') + '</ul>' : '')
       + (adv.length ? '<div class="small">' + esc(WORDS.adv116) + '</div><ul class="plain">' + adv.map(li).join('') + '</ul>' : '')
+      + yearNoteHtml(qs.concat(adv))
       + (uncShow ? '<div class="small">' + esc(fill(WORDS.uncheckedLine, { y: dp.guideYear || 115 })) + link + yrTag(y115) + '</div>'
         : pend ? '<div class="small">' + esc(fill(WORDS.checkedPending, { y: dp.guideYear || 115 })) + link + yrTag(y115) + '</div>' : '') + '</div>';
   }
   return (req ? '<div style="margin:0 0 6px">' + req + '</div>' : '')
     + (qs.length ? '<div class="fsec"><b>' + esc(WORDS.focusAsk) + '</b><ul class="fchk">' + qs.map(li).join('') + '</ul></div>' : '')
     + (adv.length ? '<div class="fsec"><b>' + esc(WORDS.adv116) + '</b><ul class="plain">' + adv.map(li).join('') + '</ul></div>' : '')
+    + yearNoteHtml(qs.concat(adv))
     + (uncShow ? '<div class="fsec small">' + esc(WORDS.uncheckedDoc) + link + yrTag(y115) + '</div>'
       : pend ? '<div class="fsec small">' + esc(fill(WORDS.checkedPending, { y: dp.guideYear || 115 })) + link + yrTag(y115) + '</div>'
       : none ? '<div class="fsec muted small">' + esc(fill(WORDS.checkedNone, { k: L, y: dp.guideYear || 115 })) + '</div>' : '');
@@ -382,9 +418,10 @@ function pqGuideHtml(d, letter) {
   // 2026-11-21：X（自傳、小論文…）的題目是開稿時釘的快照（116 簡章，或去年學校指引），每條照對照欄標出處——對照欄還沒到或沒拿到時，
   //   畫面原本只有題目、不標出處（對照欄到了才有「116 簡章」）。
   var x = d.nopqType === 'X_extraWriting';
-  var li = function (p) { return '<li>' + esc(txt(p)) + (typeof p === 'object' ? sameCellTag(p) + (x ? yrTag(srcLabel(p)) : '') : '') + '</li>'; };
+  var li = function (p) { return '<li>' + listHtml(txt(p)) + (typeof p === 'object' ? sameCellTag(p) + (x ? yrTag(srcLabel(p)) : '') : '') + '</li>'; };
   var h = qs.length ? '<ul class="plain">' + qs.map(li).join('') + '</ul>' : '';
   if (adv.length) h += '<div class="muted small">' + esc(WORDS.adv116) + '</div><ul class="plain">' + adv.map(li).join('') + '</ul>';
+  h += yearNoteHtml(qs.concat(adv));
   // 2026-11-21 主線裁示：列出了 116 簡章的題目，底下就不放 115 學校指引的狀態句（「正在重新核對」「還沒有學校的準備指引」），跟對照欄同一條（focusUncShown）
   if (qs.some(is116Prompt)) return h;
   if (d.guideSource === 'missing' || !d.guideSource) h += '<div class="muted">' + esc(WORDS.noGuide) + '</div>';
@@ -472,8 +509,9 @@ function renderStar(s) {
   return h + '</div>';
 }
 function renderGuideCard(it, star, o) {   // o.docs＝學生的稿（me_home docs；11-20 起 R 以後要寫的那一項放開始寫／繼續寫）
-  var f = factsOf(it), g = hasGuide(it) ? it.guide : null, name = (it.schoolName || '') + ' ' + (it.name || '');
-  var h = '<div class="need guide-card"><div class="row spread"><b>' + esc(it.rank) + '. ' + esc(name.trim()) + '</b>' + snapPill(it.snapshot) + '</div>'
+  var f = factsOf(it), g = hasGuide(it) ? it.guide : null, name = (it.schoolName || '') + ' ' + (it.name || ''), liveCode = o && o.verdictByDept && o.verdictByDept[String(it.deptCode)], liveReason = !liveCode && o && o.reasonByDept && o.reasonByDept[String(it.deptCode)];
+  var h = '<div class="need guide-card"><div class="row spread"><b>' + esc(it.rank) + '. ' + esc(name.trim()) + '</b>' + (liveCode ? snapPill({ code: liveCode }) : (liveReason ? '<span class="muted small">' + esc(liveReason) + '</span>' : '')) + '</div>'
+    + (o && o.deadlineByDept && o.deadlineByDept[String(it.deptCode)] ? '<div class="muted small">' + esc(o.deadlineByDept[String(it.deptCode)]) + '</div>' : '')
     + renderItems116(it, o)
     + renderDigest(it)
     + '<div class="facts"><span><span class="k">審查資料</span>' + (f.hasReview ? (f.reviewPct != null ? esc(f.reviewPct) + '%' : '有') : '沒有') + '</span><span><span class="k">筆試</span>' + (f.written ? '有' : '沒有')
@@ -481,7 +519,7 @@ function renderGuideCard(it, star, o) {   // o.docs＝學生的稿（me_home doc
     + '<div class="muted small">二階：' + esc(s2Line(it.stage2)) + (it.stage2 && it.stage2.source === 'cac-apply116' ? yrTag('116 簡章') : '') + '</div>' + rules116Html(it) + renderStar(star);
   if (!g) {
     var rules = safeUrl(it.rulesUrl);
-    return h + '<div class="gline">' + esc(WORDS.noGuide) + (rules ? ' <a href="' + esc(rules) + '" target="_blank" rel="noopener noreferrer">' + esc(name.trim()) + ' 校系分則</a>' : '') + '</div></div>';
+    return h + '<div class="gline">' + esc(WORDS.noGuide) + (rules ? ' <a href="' + esc(rules) + '" target="_blank" rel="noopener noreferrer">' + '簡章原文裡這個系那一段</a>' : '') + '</div></div>';
   }
   var src = g.source || {}, shared = Array.isArray(src.coversDepts) && src.coversDepts.length > 1, gy = (g.year || 115) + ' 學校指引';
   // 「要交」這一行依 116 簡章與去年指引兩個來源（字樣自帶來源，不另標年份）
@@ -550,7 +588,7 @@ function diffZones(diff) {
 // o.t＝畫面字 { all, some（含 {dept}）, checking（含 {dept}）, none }；o.link(deptCode)＝這一系的官方原文連結（沒有就空字串）
 function focusDiffHtml(diff, o) {
   var z = diffZones(diff), t = (o && o.t) || {}, link = (o && o.link) || function () { return ''; };
-  var li = function (x) { return '<li>' + (isQ({ kind: x.kind, text: x.text }) ? '' : esc(WORDS.adv116)) + esc(x.text) + (x.names.length ? ' <span class="muted small">（' + esc(x.names.join('、')) + '）</span>' : '') + '</li>'; };
+  var li = function (x) { return '<li>' + (isQ({ kind: x.kind, text: x.text }) ? '' : esc(WORDS.adv116)) + listHtml(x.text) + (x.names.length ? ' <span class="muted small">（' + esc(x.names.join('、')) + '）</span>' : '') + '</li>'; };
   var h = '';
   if (z.all.length) h += '<div class="fsec dzone dz-all"><b>' + esc(t.all) + '</b><ul class="plain">' + z.all.map(li).join('') + '</ul></div>';
   var some = z.some.map(function (s) { return '<div class="dsome"><b>' + esc(fill(t.some, { dept: s.dept })) + '</b><ul class="plain">' + s.items.map(li).join('') + '</ul></div>'; }).join('');
@@ -563,5 +601,7 @@ function focusDiffHtml(diff, o) {
   if (some || chk) h += '<div class="fsec dzone dz-some">' + some + chk + '</div>';
   return h || '<p class="small dnone" style="margin:0 0 6px">' + esc(t.none) + '</p>';
 }
-root.NG = { stepFor: stepFor, STEP: STEP, diffZones: diffZones, focusDiffHtml: focusDiffHtml, isQ: isQ, mergeQuotes: mergeQuotes, offGroup: offGroup, offLimit: offLimit, offItem: offItem, offName: offName, limitLine: limitLine, CAC_NAMES: CAC_NAMES,codeName: codeName, pqGuideHtml: pqGuideHtml, sameCellTag: sameCellTag, DOC_SHORT: DOC_SHORT, WORDS: WORDS, fill: fill, needOf: needOf, needPill: needPill, isListed: isListed, srcLabel: srcLabel, unchecked: unchecked, focusDeptHtml: focusDeptHtml, focusUncShown: focusUncShown, is116Prompt: is116Prompt, focusHasPoints: focusHasPoints, needLine: needLine, gi116: gi116, zones116: zones116, itemName: itemName, prompt116: prompt116, renderItems116: renderItems116, renderZones116: renderZones116, digestRows: digestRows, yrTag: yrTag, renderStar: renderStar, selfRules: selfRules, needsAiStatement: needsAiStatement, rules116Html: rules116Html, deptIntroLines: deptIntroLines, renderDeptIntro: renderDeptIntro, esc: esc, safeUrl: safeUrl, s2Line: s2Line, s2Facts: s2Facts, snapPill: snapPill, hasGuide: hasGuide, reqState: reqState, factsOf: factsOf, guideSummary: guideSummary, limitText: limitText, digestLines: digestLines, renderDigest: renderDigest, renderGuideCard: renderGuideCard };
+  root.NG = { stepFor: stepFor, isReturnedDraft: isReturnedDraft, STEP: STEP, diffZones: diffZones, focusDiffHtml: focusDiffHtml, isQ: isQ, mergeQuotes: mergeQuotes, offGroup: offGroup, offLimit: offLimit, offItem: offItem, offName: offName, limitLine: limitLine, CAC_NAMES: CAC_NAMES,codeName: codeName, pqGuideHtml: pqGuideHtml, sameCellTag: sameCellTag, DOC_SHORT: DOC_SHORT, WORDS: WORDS, fill: fill, needOf: needOf, needPill: needPill, isListed: isListed, srcLabel: srcLabel, unchecked: unchecked, focusDeptHtml: focusDeptHtml, focusUncShown: focusUncShown, is116Prompt: is116Prompt, focusHasPoints: focusHasPoints, needLine: needLine, gi116: gi116, zones116: zones116, itemName: itemName, prompt116: prompt116, renderItems116: renderItems116, renderZones116: renderZones116, digestRows: digestRows, yrTag: yrTag, renderStar: renderStar, selfRules: selfRules, needsAiStatement: needsAiStatement, rules116Html: rules116Html, deptIntroLines: deptIntroLines, renderDeptIntro: renderDeptIntro, esc: esc, safeUrl: safeUrl, s2Line: s2Line, s2Facts: s2Facts, snapPill: snapPill, hasGuide: hasGuide, reqState: reqState, factsOf: factsOf, guideSummary: guideSummary, limitText: limitText, digestLines: digestLines, renderDigest: renderDigest, renderGuideCard: renderGuideCard };
+  root.NG.splitList = splitList; root.NG.listHtml = listHtml; root.NG.yearNoteHtml = yearNoteHtml;   // 2026-11-28 學校指引拆條列
+  root.NG.STATE_TEXT = NOPQ_STATE_TEXT; root.NG.stateText = nopqStateText;   // 2026-11-28 用詞表 v0.1 C 組：稿的狀態字
 })(typeof window !== 'undefined' ? window : globalThis);

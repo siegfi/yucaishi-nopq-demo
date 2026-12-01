@@ -123,3 +123,13 @@ a.back { display:inline-flex; align-items:center; min-height:var(--tap); }
 .state-error .state-title { color:var(--bad); }
 .state-done { background:var(--ok-bg); border:1px solid var(--ok); color:var(--text); }   /* 11-25 Hallmark N20：粗左邊條只留給出錯 */
 .state-done .state-title { color:var(--ok); }
+/* 2026-11-28 第七版留給樣式（老師批改頁；主線 teacher-review 說明檔第六節第 2、8 點） */
+/* 兩顆常駐鈕分主次：〔定稿〕實心主色；〔退回修改〕白底紅框（同 .btn.warn）。停用時照 .btn:disabled 灰掉 */
+#pub-bar [data-dec="return"]:not(:disabled) { background:var(--bg); color:var(--bad); border-color:var(--bad); }
+#pub-bar [data-dec="finalize"]:not(:disabled) { background:var(--main); color:var(--white); border-color:var(--main); }
+/* 手機寬：右欄排在原文後面，常駐鈕那一塊改成固定在畫面下緣（sticky 在這種排法下黏不住），頁面底部讓出位置、提示條往上移 */
+@media (max-width:760px) {
+  #pub-bar { position:fixed; left:8px; right:8px; bottom:calc(8px + env(safe-area-inset-bottom)); z-index:20; margin:0; box-shadow:0 -2px 10px rgba(0,0,0,.18); }
+  body:has(#pub-bar) { padding-bottom:150px; }
+  body:has(#pub-bar) .toast { bottom:calc(160px + env(safe-area-inset-bottom)); }
+}
