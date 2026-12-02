@@ -75,6 +75,9 @@
   label.slot:has(input:checked) { background:var(--ring); border-color:var(--main); }
   .slot.lock { background:var(--soft); color:var(--muted); cursor:default; } .slot.have { background:var(--ok-bg); color:var(--ok); border-color:var(--ok); cursor:default; }
   #sl-result { scroll-margin-top:12px; }
+  .original-viewer { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.72); }
+  .original-viewer .card { width:min(920px,100%); max-height:100%; overflow:auto; background:var(--bg); }
+  .original-viewer img { display:block; max-width:100%; max-height:72vh; margin:10px auto 0; object-fit:contain; }
 </style>
 </head>
 <body>
@@ -116,6 +119,7 @@ const ERRS = {
   AI_CONSENT_MISSING: '這位學生還沒同意使用 AI。', STATE_INVALID: '這個動作現在不能做，畫面已經更新，請再看一次。', STALE: '這一頁有更新，已經重新載入。剛才的動作請再做一次。',
   QUOTA_EXCEEDED: '這位學生今天的系統次數用完了。', VALIDATION: '資料不完整或格式不對', AI_OFF: '現在沒開 AI，這一步由你來做。',
 };
+const FILE_ERRS = { NOT_ASSIGNED: '這位學生目前不是指派給你的', REPLACED: '學生已換新版', NO_ORIGINAL: '這件沒有原檔，只有文字', NOT_FOUND: '找不到這個檔，可能已刪除' };
 const FIELD_NAMES = { decisions: '沒有選任何重點', pointId: '找不到這個重點', termIds: '這個能力標籤不在可以選的清單裡，請重新選', text: '文字不可空白或太長', type: '作業類型', prompt: '題目（必填，最多 2000 字）', dueAt: '截止時間（必填）',
   fromSuggestionJobId: '系統建議的編號不對', body: '回饋內容不可空白', next: '下一步沒選', fieldKey: '欄位不存在', sectionKey: '欄位不存在', newText: '新文字太長', reason: '改字理由（必填，最多 300 字）',
   quote: '選取的文字不在這一欄裡（請在同一欄內重新框選）', issue: '意見不可空白', items: '意見清單格式不對', decision: '決定沒選', summary: '退回修改與重新問答要寫總評', term: '用語不可空白（最多 30 字）' };
@@ -129,7 +133,7 @@ function detailText(x) {
 const errText = (d) => (ERRS[d.error] || '這個動作沒做成，請再按一次。還是不行，請把畫面截圖給育才仕行政。') + (d.error === 'VALIDATION' && d.detail != null ? '：' + detailText(d.detail) : '');
 let toastTimer = 0;
 function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 4500); }
-// 2026-11-12 楊老師試用回饋 階段 0②（OUTPUTS/nopq_yang_feedback_revision_v0.1.md 第四節 (b) 第 9–11 項）：每次跟資料庫要資料都有等待上限；
+// 2026-11-12 示範老師試用回饋 階段 0②（OUTPUTS/nopq_yang_feedback_revision_v0.1.md 第四節 (b) 第 9–11 項）：每次跟資料庫要資料都有等待上限；
 // 失敗時把畫面上的「載入中」換成一句話＋重新載入鈕（不再一直轉）；轉超過 6 秒加一句「還在讀」。同學生頁 core.js 的做法。
 const RPC_LIMIT = 25000;
 let RT = 0, lastFailMsg = '';   // 換頁計數：慢回應不蓋掉新頁；最近一次失敗的原因
@@ -172,6 +176,30 @@ document.addEventListener('click', async (ev) => {
   try { await ACT[el.dataset.act](el, ev); } catch (e) { if (!KNOWN.has(e.message) && !/^NOT_/.test(e.message)) { toast('發生預期外的問題，請再試一次。', true); console.warn('act', el.dataset.act, e.message); } }
 });
 document.addEventListener('input', (ev) => { const el = ev.target.closest('[data-in]'); if (el && IN[el.dataset.in]) IN[el.dataset.in](el, ev); });
+function originalActionHtml(item, fileAssetId) {
+  if (item && item.replaced === true) return '<span class="muted small">已換新版</span>';
+  return item && item.hasOriginal === true && fileAssetId ? `<button type="button" class="btn sm ghost" data-act="fileOriginal" data-id="${esc(fileAssetId)}">看原檔</button>` : '';
+}
+function fileErrorText(code) { return FILE_ERRS[code] || `暫時打不開，請稍後再試（代碼 ${code || 'UNKNOWN'}）`; }
+function showOriginalImage(url, fileName) {
+  const old = document.getElementById('original-viewer'); if (old) old.remove();
+  const box = document.createElement('div'); box.id = 'original-viewer'; box.className = 'original-viewer';
+  box.innerHTML = `<div class="card" role="dialog" aria-modal="true" aria-label="原檔圖片"><div class="row spread"><b>${esc(fileName || '原檔圖片')}</b><button type="button" class="btn sm ghost" data-close-original>關閉</button></div><img alt="${esc(fileName || '原檔圖片')}" src="${esc(url)}"></div>`;
+  box.addEventListener('click', (ev) => { if (ev.target === box || ev.target.closest('[data-close-original]')) box.remove(); }); document.body.appendChild(box);
+}
+ACT.fileOriginal = async (el) => {
+  const fileAssetId = el.dataset.id; if (!fileAssetId) return;
+  el.disabled = true; let res;
+  try {
+    const { data, error } = await sb.functions.invoke('nopq-files', { body: { action: 'sign', fileAssetId } }); res = data;
+    if (error) { res = { ok: false, error: 'SIGN_FAILED' }; try { res = await error.context.json(); } catch (e) { /* 維持通用錯誤 */ } }
+  } catch (e) { res = { ok: false, error: 'SIGN_FAILED' }; }
+  if (res && res.ok && res.url) {
+    if (String(res.mimeType || '').startsWith('image/')) showOriginalImage(res.url, res.fileName);
+    else window.open(res.url, '_blank', 'noopener');
+  } else toast(fileErrorText(res && res.error), true);
+  el.disabled = false;
+};
 // ── 登入／開機／路由 ──
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
 function showLogin(msg) {
@@ -570,7 +598,7 @@ function drawPick() {
         ${f.itemCode ? (g.listed && !(g.codes || []).includes(f.itemCode) ? `<div class="muted small">${esc(tf('notListed', { code: f.itemCode }))}</div>` : '') : ` <span class="pill warn">${esc(TW.noCode)}</span>
           <select data-in="tpTag" data-id="${esc(f.id)}" aria-label="幫忙標代碼"><option value="">${esc(TW.tagPick)}</option>${codes.map((x) => `<option value="${esc(x.code)}">${esc(tOffName(off, x.code))}</option>`).join('')}</select>`}
         <div class="muted small">${esc((f.preview || '').replace(/\s+/g, ' ').slice(0, 200))}</div>
-        ${TP.full[f.id] ? `<div class="small" style="white-space:pre-wrap;border-left:3px solid var(--line);padding-left:8px;margin-top:4px">${esc(TP.full[f.id])}</div>` : `<button type="button" class="btn sm ghost" data-act="tpFull" data-id="${esc(f.id)}">${esc(TW.full)}</button>`}</span>
+        <div class="row" style="margin-top:4px">${TP.full[f.id] ? `<div class="small" style="white-space:pre-wrap;border-left:3px solid var(--line);padding-left:8px">${esc(TP.full[f.id])}</div>` : `<button type="button" class="btn sm ghost" data-act="tpFull" data-id="${esc(f.id)}">${esc(TW.full)}</button>`}${originalActionHtml(f, f.id)}</div></span>
       <div class="advs">${[['', TW.advNone], ['pick', TW.advPick], ['swap', TW.advSwap]].map(([v, t]) => `<label><input type="radio" name="adv_${esc(f.id)}" data-in="tpAdv" data-id="${esc(f.id)}" value="${v}"${(TP.adv[f.id] || '') === v ? ' checked' : ''}> ${esc(t)}</label>`).join('')}</div>
       <input type="text" data-in="tpNote" data-id="${esc(f.id)}" maxlength="300" placeholder="${esc(TW.advNotePh)}" value="${esc(TP.note[f.id] || '')}"></div>`;
   };
@@ -592,8 +620,10 @@ function lowHtml(r) {   // 最下面「只是資料」：這一系要寫的稿�
   const d = r.dept, off = r.official;
   const w = ((d.write && d.write.items) || []).map((x) => (x.code > 'Q' ? x.code + ' ' + (x.name || '') : tOffName(off, x.code)) + ' ' + (nopqStateShow(x) || TW.notStarted)).join('、');
   const sc = ((d.school && d.school.items) || []).map((x) => (x.code > 'Q' ? x.code + ' ' + (x.name || '') : x.code) + ' ' + (x.state === 'ready' ? TW.ready : x.state === 'skip' ? TW.skip : TW.notYet)).join('；');
+  const records = r.courseRecord || [];
+  const recHtml = records.length ? `<div class="small" style="margin-top:6px">${records.map((f) => `<div class="row" style="padding:4px 0;border-top:1px solid var(--line)"><span>${esc(f.title || f.fileName || '')}</span><span>${f.id ? `<button type="button" class="btn sm ghost" data-act="tpFull" data-id="${esc(f.id)}">${esc(TW.full)}</button>` : ''}${originalActionHtml(f, f.id)}</span></div>${TP.full[f.id] ? `<div class="small" style="white-space:pre-wrap;border-left:3px solid var(--line);padding-left:8px">${esc(TP.full[f.id])}</div>` : ''}`).join('')}</div>` : `<div class="small">${esc(tf('lowRec', { k: 0 }))}</div>`;
   return `<div class="card"><h3 style="color:var(--sub)">${esc(TW.dataLow)}</h3>${w ? `<div class="small">${esc(tf('lowWrite', { list: w }))}</div>` : ''}${sc ? `<div class="small">${esc(tf('lowSchool', { list: sc }))}</div>` : ''}
-    <div class="small">${esc(tf('lowRec', { k: (r.courseRecord || []).length }))}</div></div>`;
+    <div class="small">${esc(tf('lowRec', { k: records.length }))}</div>${recHtml}</div>`;
 }
 IN.tpAdv = (el) => { if (el.checked) { TP.adv[el.dataset.id] = el.value || null; drawPick(); } };
 IN.tpNote = (el) => { TP.note[el.dataset.id] = el.value; };
@@ -629,7 +659,7 @@ async function viewMaterials() {
   const tab = (k, t) => `<button class="btn sm ${S.matFilter === k ? '' : 'ghost'}" data-act="matFilter" data-f="${k}">${t}</button>`;
   view(`<div class="card"><h2>素材待回</h2><p class="muted small" style="margin:0 0 6px">學生交來的課程學習成果、多元表現。回一段意見；覺得還不夠，勾「請學生補一下」，學生改完會再交一輪。</p><div class="row">${tab('pending', '待回')}${tab('needMore', '請學生補')}${tab('replied', '已回')}${tab('all', '全部')}</div></div>`
     + ((r.reviews || []).map((m) => `<div class="card"><div class="row spread"><b>${esc(m.nickname)}｜${esc(KIND_NAME[m.kind] || m.kind)}｜${esc(m.title || m.fileName || '')}</b><span><span class="pill">${m.selfWritten ? '在 NOPQ通 補寫' : '上傳的檔'}</span><span class="pill">第 ${esc(m.round)} 輪</span><span class="pill ${m.status === 'pending' ? 'warn' : 'ok'}">${esc(MAT_STATUS[m.status] || m.status)}</span></span></div>
-      ${m.studentNote ? `<div class="muted small">學生附註：${esc(m.studentNote)}</div>` : ''}
+      ${m.studentNote ? `<div class="muted small">學生附註：${esc(m.studentNote)}</div>` : ''}<div class="row" style="margin-top:6px">${originalActionHtml(m, m.fileAssetId)}</div>
       <details ${m.status === 'pending' ? 'open' : ''}><summary class="muted small">內容（${esc(String(m.text || '').length)} 字）</summary><div class="ro" style="white-space:pre-wrap;margin-top:6px">${esc(m.text || '（沒有讀到文字）')}</div></details>
       ${m.teacherNote ? `<div class="cm">我回的：${esc(m.teacherNote)}</div>` : ''}
       ${m.status === 'pending' ? `<label class="f" for="mn-${esc(m.reviewId)}">回學生的話（必填）</label><textarea id="mn-${esc(m.reviewId)}" data-in="matNote" data-id="${esc(m.reviewId)}" maxlength="2000" style="min-height:70px">${esc(S.matNote[m.reviewId] || '')}</textarea>
@@ -736,7 +766,7 @@ function citesCard() {
     const code = [x.itemCode, x.codeName].filter(Boolean).join(' '), f = cf[x.sourceId];
     return `<div class="pt"><div class="small muted">${esc(citeWhereT(x.sectionKey))}</div><b>${esc(x.title || '')}</b>${code ? ` <span class="pill">${esc(code)}</span>` : ''}
       ${x.status === 'invalid' ? `<div class="issue">${esc(x.invalidReason === 'deleted' ? TC.none : TC.gone)}</div>` : ''}${x.claim ? `<div class="small">${esc(tcf('claim', { c: x.claim }))}</div>` : ''}
-      <div class="row" style="margin-top:6px"><button type="button" class="btn sm ghost" data-act="tCiteFull" data-id="${esc(x.sourceId)}">${esc(f != null ? TC.hide : TC.full)}</button></div>
+      <div class="row" style="margin-top:6px"><button type="button" class="btn sm ghost" data-act="tCiteFull" data-id="${esc(x.sourceId)}">${esc(f != null ? TC.hide : TC.full)}</button>${originalActionHtml(x, x.sourceId)}</div>
       ${f != null ? `<div class="cellv"><div class="ro" style="white-space:pre-wrap">${esc(f)}</div></div>` : ''}</div>`;
   }).join('')}</details>`;
 }
@@ -1052,7 +1082,7 @@ ACT.pubGo = async (el) => {
   u.decision = act; u.pubAsk = null; await ACT.publish(el);
 };
 ACT.pubNo = () => { S.ui.pubAsk = null; renderDoc(); };
-// 2026-11-12 楊老師試用回饋 階段 1②（D6）：版本紀錄每一版可以點開看、挑兩版並排比（設回只有學生端；老師要改字用上面的批改頁）。
+// 2026-11-12 示範老師試用回饋 階段 1②（D6）：版本紀錄每一版可以點開看、挑兩版並排比（設回只有學生端；老師要改字用上面的批改頁）。
 // 讀一版全文用 get_draft_version（28m）；比對用學生頁同一支 ../app/text_diff.js。
 document.addEventListener('toggle', (ev) => { if (ev.target.id === 'ver-card' && S.ui) S.ui.verOpen = ev.target.open; }, true);
 const verUi = () => (S.ui.ver = S.ui.ver || { cache: {} });

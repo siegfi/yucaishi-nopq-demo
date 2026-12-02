@@ -8,10 +8,14 @@ function mineInit() {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(MINE_KEY()) || 'null'); } catch (e) { saved = null; }
   saved = saved && typeof saved === 'object' ? saved : {};
   S.mine = { q1: saved.q1 || null, q2: saved.q2 || null, drafts: Array.isArray(saved.drafts) ? saved.drafts : [], mats: Array.isArray(saved.mats) ? saved.mats : [],
-    dtype: 'N', text1: '', text2: '', busy: '', msg: '', items: null, forceAsk: false, pick: {}, parseMsg: '' };
+    dtype: 'N', text1: '', text2: '', busy: '', msg: '', items: null, forceAsk: false, pick: {}, parseMsg: '', quota: null, quotaWarnToasted: false };
 }
 const curScan = () => ((S.home || {}).journey || {}).scan || null;
 const usable = (list) => list.filter((f) => f.len > 0);
+const materialTeacherAccess = (withSystem) => {
+  const text = withSystem ? '系統讀出來的文字' : '讀出來的文字';
+  return (S.mine.mats || []).some((f) => f.hasOriginal === true) ? '老師看得到你的原檔和' + text : '老師看得到' + text;
+};
 const pendingDrafts = () => S.mine.drafts.filter((f) => f.len > 0 && f.type !== 'P' && f.type !== 'Q');   // 現在只有 N、O 兩篇能接稿
 const answered = (n) => { const m = S.mine, q = m['q' + n], list = n === 1 ? m.drafts : m.mats; return q === 'none' || usable(list).length > 0; };
 function mineStage() {
@@ -25,8 +29,8 @@ async function restoreFiles(kind) {
   const m = S.mine;
   try {
     const r = await call('my_files', {}, { quiet: true }); if (!r.ok) return;
-    const mk = (x) => ({ id: x.id, name: x.fileName, len: x.textLength || 0, hint: '', type: x.nopqType || '' });
-    const list = (r.items || []).filter((x) => x.kind === kind && x.textLength > 0 && !x.submittedDocId).map(mk);
+    const mk = (x) => ({ id: x.id, name: x.fileName, len: x.textLength || 0, hint: '', type: x.nopqType || '', hasOriginal: x.hasOriginal === true });
+    const list = (r.items || []).filter((x) => x.kind === kind && (x.textLength > 0 || x.hasOriginal === true) && !x.submittedDocId).map(mk);
     if (kind === 'draft') m.drafts = list; else m.mats = list;
   } catch (e) { /* 沒有這支函式或連不上：就用這台瀏覽器記的 */ }
 }
@@ -47,27 +51,27 @@ async function viewMine() {
     try { const x = await call('my_materials', {}, { quiet: true }); if (x.ok) S.mine.items = x.items || []; } catch (e) { /* 取不到就先不列 */ }
     if (my !== S.rt) return;
   }
+  if (!LOCAL_SERVER) {
+    try { S.mine.quota = await call('my_upload_quota', {}, { quiet: true }); } catch (e) { S.mine.quota = null; }
+  }
   renderMine();
 }
 function fileRow(f, n, i) {
   const bad = !(f.len > 0);
-  return `<div class="file"><span>${bad ? '△' : '✓'} ${esc(f.name)}${f.len > 0 ? `<span class="muted">　讀到約 ${f.len} 字</span>` : ''}${bad ? '<div class="small" style="color:var(--warn)">這個檔案讀不出文字（可能是掃描檔或圖片檔）。請改用「貼文字」，把內容貼上來。</div>' : ''}</span>
+  return `<div class="file"><span>${bad ? '△' : '✓'} ${esc(f.name)}${f.len > 0 ? `<span class="muted">　讀到約 ${f.len} 字</span>` : ''}${bad ? '<div class="small" style="color:var(--warn)">這份讀不到文字，老師會看原檔；要系統幫你整理的話，請另外貼文字。</div>' : ''}</span>
     <button type="button" class="btn sm ghost" data-act="rmFile" data-n="${n}" data-i="${i}">移除</button></div>`;
 }
 function qBlock(n) {
   const m = S.mine, q = m['q' + n], draft = n === 1, list = draft ? m.drafts : m.mats, busy = m.busy === 'q' + n;
-  const ask = !LOCAL_SERVER   // 雲端版先不開放丟檔案（見 index.html 的 LOCAL_SERVER）
-    ? (draft ? '你已經寫過 N、O、P、Q 任何一篇嗎？有就把文字貼上來（Word、PDF 打開後全選複製就好）。' : '學校學習歷程系統裡，你上傳過課程學習成果或多元表現嗎？有就把內容貼上來。')
-    : (draft ? '你已經寫過 N、O、P、Q 任何一篇嗎？有就直接丟上來，Word、PDF、LINE 貼文字都可以。' : '學校學習歷程系統裡，你上傳過課程學習成果或多元表現嗎？有就把匯出的檔案丟上來。');
+  const ask = draft ? '你已經寫過 N、O、P、Q 任何一篇嗎？有就直接丟上來，Word、PDF、文字檔、圖片都可以。' : '學校學習歷程系統裡，你上傳過課程學習成果或多元表現嗎？有就把匯出的檔案或圖片丟上來。';
   const typeSel = draft && (q === 'file' || q === 'text') ? `<label class="f" for="dtype">這是哪一篇？</label><select id="dtype" data-in="dtype">${['N', 'O', 'P', 'Q'].map((k) => `<option value="${k}" ${m.dtype === k ? 'selected' : ''}>${esc(DOC_SHORT[k])}</option>`).join('')}</select>` : '';
   let body = '';
-  if (q === 'file' && !LOCAL_SERVER) body = '<div class="muted small">這個版本先不開放丟檔案，請改用「貼文字」。</div>';
-  else if (q === 'file') body = `${typeSel}<div class="drop" data-n="${n}"><label class="f" for="file${n}" style="margin-top:0">把檔案拖到這裡，或按下面選檔案（可以一次選幾個；Word、PDF、文字檔都可以）</label><input type="file" id="file${n}" data-in="file" data-n="${n}" multiple accept=".docx,.pdf,.txt,.md" ${busy ? 'disabled' : ''}></div>`;
+  if (q === 'file') body = `${typeSel}${uploadQuotaHtml()}<div class="drop" data-n="${n}"><label class="f" for="file${n}" style="margin-top:0">把檔案拖到這裡，或按下面選檔案（可以一次選幾個；Word、PDF、文字檔、JPG、PNG 都可以）</label><input type="file" id="file${n}" data-in="file" data-n="${n}" multiple accept=".docx,.pdf,.txt,.md,.jpg,.jpeg,.png" ${busy ? 'disabled' : ''}></div>`;
   else if (q === 'text') body = `${typeSel}<label class="f" for="text${n}">把文字貼在這裡</label><textarea id="text${n}" class="big" data-in="mtext" data-n="${n}" maxlength="60000" placeholder="直接貼上來就好">${esc(m['text' + n])}</textarea>
     <div style="margin-top:6px"><button type="button" class="btn" data-act="saveText" data-n="${n}" ${busy ? 'disabled' : ''}>儲存</button></div>`;
   const btn = (v, t) => `<button type="button" class="btn ${q === v ? 'on' : 'ghost'}" data-act="qpick" data-n="${n}" data-v="${v}">${t}</button>`;
   return `<div class="card ${q ? '' : 'active'}"><p style="margin:0 0 6px"><b>${esc(ask)}</b></p>
-    <div class="choice">${LOCAL_SERVER ? btn('file', '丟檔案') : ''}${btn('text', '貼文字')}${btn('none', '沒有')}</div>
+    <div class="choice">${btn('file', '丟檔案')}${btn('text', '貼文字')}${btn('none', '沒有')}</div>
     ${body}${busy ? `<div class="hint"><span class="spin"></span>${esc(m.msg || '處理中…')}</div>` : ''}
     ${list.length && q !== 'none' ? `<div style="margin-top:8px">${list.map((f, i) => fileRow(f, n, i)).join('')}</div>` : ''}</div>`;
 }
@@ -98,7 +102,7 @@ function parseBlock() {
   if (m.busy === 'parse') return '<div class="card active"><h2>正在讀你的檔案</h2><div class="hint"><span class="spin"></span>通常幾秒鐘…</div></div>';
   if (noMatFiles()) return '<div class="card active"><h2>還沒收到你的檔案</h2><p style="margin:0 0 10px">你說學習歷程有東西，但還沒丟上來。回去貼文字或丟檔案就好。</p><button type="button" class="btn" data-act="mineReset">回去丟</button></div>';
   if (items.length) return `<div class="card active"><h2>整理出 ${items.length} 件事</h2><p class="muted" style="margin:0 0 6px">這是系統從你的檔案裡整理出來的，老師還沒逐字看過。接下來會從這些事問起。</p>${items.map(matRow).join('')}<div style="margin-top:12px"><a class="btn" href="#/write">往下，開始寫</a></div></div>`;
-  if (S.aiOn === false) return `<div class="card active"><h2>檔案收到了</h2><p style="margin:0 0 8px">老師會直接看你的檔案，找出你做過的事。你可以先往下寫。</p><a class="btn" href="#/write">往下寫</a></div>`;   // 28l：沒開 AI
+  if (S.aiOn === false) return `<div class="card active"><h2>檔案收到了</h2><p style="margin:0 0 8px">${materialTeacherAccess(true)}；你可以先往下寫。</p><a class="btn" href="#/write">往下寫</a></div>`;   // 28l：沒開 AI
   return `<div class="card active"><h2>檔案還沒整理</h2><p style="margin:0 0 8px">${esc(m.parseMsg || '你丟了學習歷程的檔案，按下面的按鈕整理一下，找出你做過的事。')}</p>
     <div class="row"><button type="button" class="btn" data-act="runParse" ${m.mats.length ? '' : 'disabled'}>整理我的檔案</button><a class="btn ghost" href="#/write">先不用，往下寫</a></div></div>`;
 }
@@ -129,7 +133,57 @@ IN.dtype = (el) => { S.mine.dtype = el.value; };
 IN.mtext = (el) => { S.mine['text' + el.dataset.n] = el.value; };
 IN.dpick = (el) => { S.mine.pick[+el.dataset.i] = el.value; };
 ACT.rmFile = (el) => { const m = S.mine, n = +el.dataset.n; (n === 1 ? m.drafts : m.mats).splice(+el.dataset.i, 1); mineSave(); renderMine(); };
+const CLOUD_FILE_TYPES = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
+const uploadExt = (file) => ((file.name || '').split('.').pop() || '').toLowerCase();
+const uploadErr = (e) => String((e && (e.code || e.message)) || e || 'UNKNOWN');
+const QUOTA_WARN_RATIO = 0.8;
+function quotaLimit(value, fallback) {
+  const n = Number(value); return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+function quotaState(q) {
+  const maxFiles = quotaLimit(q && q.maxFiles, 50), maxBytes = quotaLimit(q && q.maxBytes, 104857600);
+  const files = Math.max(0, Number((q && q.files) || 0)), bytes = Math.max(0, Number((q && q.bytes) || 0));
+  const full = files >= maxFiles || bytes >= maxBytes;
+  const atWarnRatio = files >= maxFiles * QUOTA_WARN_RATIO || bytes >= maxBytes * QUOTA_WARN_RATIO;
+  return { files, bytes, maxFiles, maxBytes, full, atWarnRatio, warning: full ? '空間滿了，不能再傳新檔；需要的話可以問老師。' : atWarnRatio ? '空間快滿了。滿了就不能再傳新檔；需要的話可以問老師。' : '' };
+}
+const uploadQuotaHtml = () => {
+  if (LOCAL_SERVER) return '';
+  const q = (S.mine || {}).quota;
+  if (!q || q.ok === false) return '<div class="muted small">雲端用量讀取中或暫時讀不到。</div>';
+  const s = quotaState(q);
+  return `<div class="muted small">已用 ${s.files}／${s.maxFiles} 份、${(s.bytes / 1048576).toFixed(1)} MB／${(s.maxBytes / 1048576).toFixed(1)} MB</div>${s.warning ? `<div class="small" style="color:var(--warn)">${s.warning}</div>` : ''}`;
+};
+async function refreshUploadQuota() {
+  if (LOCAL_SERVER) return null;
+  const q = await call('my_upload_quota', {}, { quiet: true }); S.mine.quota = q; return q;
+}
 async function uploadFile(file, kind, nopqType) {
+  if (!LOCAL_SERVER) {
+    const ext = uploadExt(file), contentType = CLOUD_FILE_TYPES[ext];
+    if (!contentType) return { ok: false, error: 'FILE_TYPE', detail: ext || 'UNKNOWN' };
+    if (file.size > 10485760) return { ok: false, error: 'FILE_TOO_LARGE' };
+    let text = '';
+    try { const extracted = await fileText(file); if (extracted.err) return { ok: false, error: 'TEXT_READ', detail: extracted.err }; text = extracted.text || ''; }
+    catch (e) { return { ok: false, error: 'TEXT_READ', detail: uploadErr(e) }; }
+    let quota;
+    try { quota = await refreshUploadQuota(); } catch (e) { return { ok: false, error: 'QUOTA_READ', detail: uploadErr(e) }; }
+    if (!quota || quota.ok === false) return { ok: false, error: 'QUOTA_READ', detail: quota && quota.error };
+    if (!quota.cloudFiles) return { ok: false, error: 'CLOUD_FILES_CONSENT' };
+    if (quotaState(quota).full) return { ok: false, error: 'QUOTA_FULL' };
+    const ss = await sb.auth.getSession(), uid = S.uid || (ss.data && ss.data.session && ss.data.session.user && ss.data.session.user.id);
+    if (!uid) { await toLogin('登入已過期，請重新登入。'); throw new Error('AUTH'); }
+    const key = `${uid}/${crypto.randomUUID()}.${ext}`;
+    const put = await sb.storage.from('student-files').upload(key, file, { contentType, upsert: false });
+    if (put.error) return { ok: false, error: 'STORAGE_UPLOAD', detail: uploadErr(put.error) };
+    let registered;
+    try { registered = await call('upload_register', { p_kind: kind, p_nopq_type: nopqType || null, p_file_name: file.name, p_mime: contentType, p_size: file.size, p_storage_key: key, p_text: text }, { quiet: true }); }
+    catch (e) { return { ok: false, error: 'REGISTER_AFTER_UPLOAD', detail: uploadErr(e) }; }
+    if (!registered.ok) return { ok: false, error: 'REGISTER_AFTER_UPLOAD', detail: registered.error || 'UNKNOWN' };
+    const afterQuota = await refreshUploadQuota().catch(() => null);
+    const beforeQuotaState = quotaState(quota), afterQuotaState = afterQuota && afterQuota.ok !== false ? quotaState(afterQuota) : null;
+    return Object.assign({}, registered, { emptyText: !String(text).trim(), quotaWarnCrossed: !!(afterQuotaState && !beforeQuotaState.atWarnRatio && afterQuotaState.atWarnRatio) });
+  }
   const ss = await sb.auth.getSession(), tk = ss.data && ss.data.session && ss.data.session.access_token;
   if (!tk) { await toLogin('登入已過期，請重新登入。'); throw new Error('AUTH'); }
   let res, j = null;
@@ -141,7 +195,7 @@ async function uploadFile(file, kind, nopqType) {
   if (!j) return { ok: false, error: res.status === 404 ? 'NO_UPLOAD' : 'NET' };
   return j;
 }
-const UP_ERR = { NET: '傳不上去，請稍後再試。', NO_UPLOAD: '這裡目前還不能丟檔案，請改用「貼文字」。' };
+const UP_ERR = { NET: '傳不上去，請稍後再試。', NO_UPLOAD: '這裡目前還不能丟檔案，請改用「貼文字」。', FILE_TYPE: '只收 Word、PDF、文字檔、JPG、PNG。', FILE_TOO_LARGE: '單一檔案超過 10 MB，請換一份較小的檔案。', CLOUD_FILES_CONSENT: '這個帳號還沒開放把檔案存到雲端（要家長同意書上的那一項）。可以先改用貼上文字。', QUOTA_FULL: '空間滿了，不能再傳新檔；需要的話可以問老師。', QUOTA_READ: '讀不到雲端用量，請稍後再試。' };
 IN.file = (el) => uploadMany(+el.dataset.n, Array.from(el.files || []));
 const dropZone = (ev) => (ev.target && ev.target.closest ? ev.target.closest('.drop') : null);
 document.addEventListener('dragover', (ev) => { const z = dropZone(ev); if (z) { ev.preventDefault(); z.classList.add('over'); } });
@@ -155,11 +209,13 @@ async function uploadMany(n, files) {
   if (!files.length) return;
   const m = S.mine, draft = n === 1, type = draft ? m.dtype : '';
   for (const f of files) {
-    if (f.size > 50 * 1024 * 1024) { toast(f.name + ' 超過 50 MB，傳不上去。', true); continue; }
+    if (!LOCAL_SERVER && f.size > 10485760) { toast(f.name + ' 超過 10 MB，傳不上去。', true); continue; }
     m.busy = 'q' + n; m.msg = '傳上去中：' + f.name; renderMine();
     const r = await uploadFile(f, draft ? 'draft' : 'portfolio', type);
-    if (r.ok) (draft ? m.drafts : m.mats).push({ id: r.fileAssetId, name: f.name, len: r.textLength || 0, hint: r.hint || '', type });
-    else toast(UP_ERR[r.error] || errText(r), true);
+    if (r.ok) { (draft ? m.drafts : m.mats).push({ id: r.fileAssetId, name: f.name, len: r.textLength || 0, hint: r.hint || '', type, hasOriginal: true }); if (r.emptyText) toast('檔案存好了。這份讀不到文字，老師會看原檔。'); if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了'); } }
+    else if (r.error === 'STORAGE_UPLOAD') toast('檔案傳不上去（' + r.detail + '）。', true);
+    else if (r.error === 'REGISTER_AFTER_UPLOAD') toast('檔案已經放上去了，但沒登記成功（' + r.detail + '）。', true);
+    else toast(UP_ERR[r.error] || (r.detail ? '傳不上去（' + r.detail + '）。' : errText(r)), true);
   }
   m.busy = ''; m.msg = ''; mineSave(); renderMine();
 };
@@ -173,7 +229,7 @@ ACT.saveText = async (el) => {
       p_size: new Blob([text]).size, p_storage_key: `${S.uid}/pasted/${Date.now()}.txt`, p_text: text });
   } catch (e) { r = { ok: false }; }
   m.busy = ''; m.msg = '';
-  if (r.ok) { const list = draft ? m.drafts : m.mats; list.push({ id: r.fileAssetId, name: `貼上的文字 ${list.length + 1}`, len: r.textLength || nlen(text), hint: '', type: draft ? m.dtype : '' }); m['text' + n] = ''; toast('已儲存。'); }
+  if (r.ok) { const list = draft ? m.drafts : m.mats; list.push({ id: r.fileAssetId, name: `貼上的文字 ${list.length + 1}`, len: r.textLength || nlen(text), hint: '', type: draft ? m.dtype : '', hasOriginal: false }); m['text' + n] = ''; toast('已儲存。'); }
   mineSave(); renderMine();
 };
 ACT.scan = async (el) => {
@@ -204,7 +260,7 @@ async function runParse() {
   for (const f of m.mats) {
     try {
       const r = await call('parse_material', { p_file_asset_id: f.id }, { quiet: true });
-      if (!r.ok) { fail = r.error === 'AI_OFF' ? '這一步由老師來做：老師會直接看你的檔案，你可以先往下寫。' : r.error === 'AI_CONSENT_MISSING' || r.error === 'QUOTA_EXCEEDED' ? errText(r) + '你可以直接往下，老師會看你的檔案。' : errText(r); if (r.error === 'AI_OFF') { S.aiOn = false; break; } continue; }
+      if (!r.ok) { fail = r.error === 'AI_OFF' ? '這一步由老師來做：' + materialTeacherAccess(false) + '，你可以先往下寫。' : r.error === 'AI_CONSENT_MISSING' || r.error === 'QUOTA_EXCEEDED' ? errText(r) + '你可以直接往下，' + materialTeacherAccess(true) + '。' : errText(r); if (r.error === 'AI_OFF') { S.aiOn = false; break; } continue; }
       // 2026-11-22 AI 改排隊：不再叫 nopq-ai、不再一個檔等一個檔；全部送出後一起等，工作由資料庫派給背景工作者，結果看 my_materials
     } catch (e) { fail = '連線失敗，稍後再試。'; }
   }
@@ -222,7 +278,7 @@ ACT.runParse = () => runParse();
 // ══ 2026-11-08 owner 試用回饋 #2（架構稿 W3）：「我的東西」＝盤點學習歷程，四類逐類看：上傳已有的、在這裡補寫、交給老師看 ══
 // 後端（28g §6）：my_inventory、set_inventory_item、submit_material_review。沒有這幾支時 invLoad 回 false，頁面退回舊的兩題問答。
 const INV_KINDS = [
-  { k: 'courseRecord', name: '修課紀錄', tip: LOCAL_SERVER ? '成績單、學校系統的修課紀錄（截圖或 PDF），高一、高二的也放進來。老師參考用。' : '把學校系統的修課紀錄文字貼上來，高一、高二的也放。', write: false, review: false },
+  { k: 'courseRecord', name: '修課紀錄', tip: '成績單、學校系統的修課紀錄（截圖或 PDF），高一、高二的也放進來。老師看得到你放進來的原檔。', write: false, review: false },
   { k: 'courseResult', name: '課程學習成果', tip: '課堂報告、實作、作品。學校系統裡有的、以前做的都可以放進來；還沒放上去的，可以在這裡補寫。寫好可以交給老師。', write: true, review: true },
   { k: 'diverse', name: '多元表現', tip: '社團、競賽、志工、檢定、自主學習。以前的紀錄也可以放進來，或在這裡補寫；寫好交給老師。', write: true, review: true },
   { k: 'statement', name: '綜整心得與學習歷程自述（N、O、P、Q）', tip: '已經寫好的 N、O、P、Q 稿上傳在這裡，再交給老師；還沒寫的到「撰寫NOPQ」那一頁寫。', write: false, review: false },
@@ -259,7 +315,7 @@ async function invLoad() {
 }
 // 2026-11-20（28t）：各系自訂的寫作（X）不收上傳的現成稿（後端 submit_uploaded_draft 刻意不收），所以不列進「交給老師改」的選單
 const invDocs = (type) => ((S.home || {}).docs || []).filter((d) => ['warmup', 'interviewing', 'draft_open'].includes(d.state) && (!type || d.nopqType === DOC_TYPE_OF[type]) && d.inWishlist !== false && d.nopqType !== 'X_extraWriting');
-// 2026-11-12 楊老師試用回饋 階段 1①（D4、D5）：每一筆可以改（標題、文字）、換一份、收起來（不真刪，最下面「收起來的」拿得回來）；
+// 2026-11-12 試用回饋 階段 1①（D4、D5）：每一筆可以改（標題、文字）、換一份、收起來（不真刪，最下面「收起來的」拿得回來）；
 // 交給老師之後、老師還沒回之前不能改、不能收起，但可以「收回」；老師回了之後可以改，改完再交＝新的一輪。後端沒有 28m（清單沒有 canEdit）就不出這幾顆。
 const REV_HINT = { pending: '等老師的時候不能改、不能收起；要改先按「收回」。', needMore: '老師請你補一下：按「改」補好，再按「再交給老師」（算新的一輪）。',
   replied: '老師回過了，還想改可以按「改」，改完再交給老師算新的一輪。', withdrawn: '你收回了，可以改，改好再交給老師（算新的一輪）。' };
@@ -285,7 +341,7 @@ function invItem(it, kd) {
   const prev = String(it.preview || '');
   return `<div class="pt invitem" id="inv-it-${esc(it.id)}"><div class="row spread"><b>${esc(it.name)}</b><span><span class="pill ${step[1]}">${esc(step[0])}</span>${it.edited ? '<span class="pill warn">交出後又改過</span>' : ''}</span></div>
     <div class="muted small">${esc(srcName(it))}${it.type ? '｜' + esc(it.type) : ''}${it.at ? '｜' + esc(mdOf(it.at)) + ' 放進來' : ''}</div>
-    ${prev ? `<div class="small invsumm"><span class="muted">摘要：</span>${esc(prev.replace(/\s+/g, ' ').slice(0, 120))}${prev.length > 120 ? '…' : ''}</div>` : '<div class="small" style="color:var(--warn)">這一份沒有讀到文字，老師也看不到內容。請改用貼文字。</div>'}
+    ${prev ? `<div class="small invsumm"><span class="muted">摘要：</span>${esc(prev.replace(/\s+/g, ' ').slice(0, 120))}${prev.length > 120 ? '…' : ''}</div>` : '<div class="small" style="color:var(--warn)">這一份沒有讀到文字。要系統幫你整理的話，請另外貼文字。</div>'}
     ${it.replaces ? '<div class="muted small">這份是換上來的新的一份（舊的在最下面「收起來的」）。</div>' : ''}
     ${rv && rv.note ? `<div class="cm">老師：${esc(rv.note)}</div>` : ''}${hint ? `<div class="muted small" style="margin-top:4px">${esc(hint)}</div>` : ''}${invSaveHint(it, kd)}
     ${acts}${ed ? invEditHtml(it, ed) : ''}${sw ? invSwapHtml(it, kd, sw) : ''}
@@ -298,12 +354,12 @@ function invSaveHint(it, kd) {
 }
 function invKindCard(kd) {
   const m = S.mine, list = m.inv[kd.k] || [], open = m.invWrite === kd.k, busy = m.busy === 'inv:' + kd.k;
-  // 2026-11-12 階段 1（D3）：四類都能「貼上文字」（雲端沒有丟檔案，原本修課紀錄、學習歷程自述完全放不進東西）；貼的框底下有「用檔案帶入（Word、PDF、文字檔）」
+  // 四類都能貼文字或傳原檔；老師可看上傳的原檔與讀出的文字。
   const typeSel = kd.k === 'statement' && (LOCAL_SERVER || open) ? `<label class="f" for="inv-type">${open ? '貼的' : '上傳的'}是哪一篇？</label><select id="inv-type" data-in="invType">${['N', 'O', 'P', 'Q'].map((k) => `<option value="${k}" ${m.invType === k ? 'selected' : ''}>${esc(DOC_SHORT[k])}</option>`).join('')}</select>` : '';
   const pasteName = kd.write ? '在這裡補寫' : '貼上文字';
   return `<div class="card" id="inv-${kd.k}"><h2>${esc(kd.name)}（${list.length}）</h2>${list.length ? `<p class="invline">${esc(kindLine(kd, list))}</p>` : ''}<p class="muted small" style="margin:0 0 6px">${esc(kd.tip)}</p>
     ${list.map((it) => invItem(it, kd)).join('') || '<div class="muted small">還沒有。</div>'}
-    ${typeSel}<div class="row" style="margin-top:8px">${LOCAL_SERVER ? `<label class="btn ghost sm" style="cursor:pointer">上傳檔案<input type="file" data-in="invFile" data-k="${kd.k}" multiple accept=".docx,.pdf,.txt,.md" style="display:none" ${busy ? 'disabled' : ''}></label>` : ''}
+    ${typeSel}${uploadQuotaHtml()}<div class="row" style="margin-top:8px"><label class="btn ghost sm" style="cursor:pointer">上傳檔案<input type="file" data-in="invFile" data-k="${kd.k}" multiple accept=".docx,.pdf,.txt,.md,.jpg,.jpeg,.png" style="display:none" ${busy ? 'disabled' : ''}></label>
       <button type="button" class="btn ghost sm" data-act="invWriteToggle" data-k="${kd.k}">${open ? '收起' + pasteName : pasteName}</button>
       ${kd.k === 'statement' ? '<a class="btn ghost sm" href="#/write">還沒寫：到「撰寫NOPQ」</a>' : ''}</div>
     ${open ? `<label class="f" for="inv-title-${kd.k}">一句話標題</label><input type="text" id="inv-title-${kd.k}" data-in="invTitle" data-k="${kd.k}" maxlength="60" value="${esc(m.invTitle[kd.k] || '')}" placeholder="${kd.k === 'statement' ? '例：N 第一次寫的稿（高三上）' : kd.k === 'courseRecord' ? '例：高一到高二上修課紀錄' : '例：高二上 物理專題：水火箭'}">
@@ -367,7 +423,7 @@ function invSwapHtml(it, kd, sw) {
   return `<div class="hint" style="margin-top:8px"><b>換一份</b>：新的一份會沿用這一份的類別和標題。舊的會收到最下面「收起來的」，老師的紀錄也還在。
     <label class="f" for="is-text-${esc(it.id)}">新的內容</label><textarea id="is-text-${esc(it.id)}" class="big" data-in="invNewText" data-id="${esc(it.id)}" maxlength="60000" placeholder="把新的內容貼上來，或按下面「用檔案帶入」">${esc(sw.text || '')}</textarea>
     <div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-act="invSwapSave">換成這一份</button>
-      ${LOCAL_SERVER ? `<label class="btn sm ghost" style="cursor:pointer">改成上傳一個檔案<input type="file" data-in="invSwapFile" accept=".docx,.pdf,.txt,.md" style="display:none"></label>` : ''}
+      <label class="btn sm ghost" style="cursor:pointer">改成上傳一個檔案<input type="file" data-in="invSwapFile" accept=".docx,.pdf,.txt,.md,.jpg,.jpeg,.png" style="display:none"></label>
       <button type="button" class="btn sm ghost" data-act="invSwapCancel">取消</button></div></div>`;
 }
 function invHiddenHtml() {
@@ -422,11 +478,12 @@ ACT.invSwapSave = async (el) => {
 };
 IN.invSwapFile = async (el) => {
   const m = invMine(), sw = m.invSwap, f = el.files && el.files[0]; if (!sw || !f) return; const old = invFind(sw.id);
-  if (f.size > 50 * 1024 * 1024) { toast(f.name + ' 超過 50 MB，傳不上去。', true); return; }
+  if (!LOCAL_SERVER && f.size > 10485760) { toast(f.name + ' 超過 10 MB，傳不上去。', true); return; }
   m.busy = 'inv:' + ((old && old.kindKey) || ''); m.msg = '傳上去中：' + f.name; renderMine();
   const r = await uploadFile(f, old && old.kindKey === 'statement' ? 'draft' : 'portfolio', old && old.kindKey === 'statement' ? old.type || '' : '');
   m.busy = ''; m.msg = '';
-  if (!r.ok) { toast(UP_ERR[r.error] || errText(r), true); renderMine(); return; }
+  if (!r.ok) { toast(r.error === 'STORAGE_UPLOAD' ? '檔案傳不上去（' + r.detail + '）。' : r.error === 'REGISTER_AFTER_UPLOAD' ? '檔案已經放上去了，但沒登記成功（' + r.detail + '）。' : (UP_ERR[r.error] || errText(r)), true); renderMine(); return; }
+  if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了'); }
   if (await invSwapTo(sw.id, r.fileAssetId)) { m.invSwap = null; toast(swapMsg(old)); }
   await invLoad(); renderMine();
 };
@@ -459,10 +516,11 @@ IN.invFile = async (el) => {
   const m = invMine(), k = el.dataset.k, files = Array.from(el.files || []); if (!files.length) return;
   const statement = k === 'statement', type = statement ? m.invType : '';
   for (const f of files) {
-    if (f.size > 50 * 1024 * 1024) { toast(f.name + ' 超過 50 MB，傳不上去。', true); continue; }
+    if (!LOCAL_SERVER && f.size > 10485760) { toast(f.name + ' 超過 10 MB，傳不上去。', true); continue; }
     m.busy = 'inv:' + k; m.msg = '傳上去中：' + f.name; renderMine();
     const r = await uploadFile(f, statement ? 'draft' : 'portfolio', type);
-    if (r.ok) await invTag(r.fileAssetId, k, f.name.replace(/\.[^.]+$/, ''), false); else toast(UP_ERR[r.error] || errText(r), true);
+    if (r.ok) { await invTag(r.fileAssetId, k, f.name.replace(/\.[^.]+$/, ''), false); if (r.emptyText) toast('檔案存好了。這份讀不到文字，老師會看原檔。'); if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了'); } }
+    else toast(r.error === 'STORAGE_UPLOAD' ? '檔案傳不上去（' + r.detail + '）。' : r.error === 'REGISTER_AFTER_UPLOAD' ? '檔案已經放上去了，但沒登記成功（' + r.detail + '）。' : (UP_ERR[r.error] || errText(r)), true);
   }
   m.busy = ''; m.msg = ''; await invLoad(); renderMine();
 };

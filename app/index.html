@@ -100,7 +100,7 @@
 <div id="toast" class="toast hidden"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script>
 <script defer src="../luodian/data/wubiao_multi_year.js"></script>
-<!-- 2026-11-12 楊老師回饋階段 0④：兩個落點大檔點到落點相關頁才下載（core.js 的 ldReady 讀 data-src 注入）；換年度改這兩行 -->
+<!-- 2026-11-12 試用回饋階段 0④：兩個落點大檔點到落點相關頁才下載（core.js 的 ldReady 讀 data-src 注入）；換年度改這兩行 -->
 <script type="text/x-lazy" data-src="../luodian/data/caac_history_116.js?v=20261116"></script>
 <script type="text/x-lazy" data-src="../luodian/data/caac_116_full.js?v=20261112"></script>
 <script defer src="luodian_core.js"></script>
@@ -112,7 +112,7 @@
   <script>
   const SUPABASE_URL = 'https://phnulnhmasmyorhmplho.supabase.co';   // 本機平台會自動換成本機網址；上雲時換成正式 URL（佔位字只能放在 .html，替換程式只看 .html）
   const SUPABASE_ANON_KEY = 'sb_publishable_7QYBhi8ypHJ8O_WzFmkwvw_YjM3pmCK';
-  // 2026-11-10 上雲準備：丟檔案抽文字（/upload）與批改版 Word（/export/review.docx）只有本機平台有；放在 GitHub Pages 的雲端版沒有，相關按鈕藏起來
+  // /upload 與 /export/review.docx 只有本機平台有；雲端原檔上傳改由 mine.js 直接寫入 Supabase Storage。
   const LOCAL_SERVER = SUPABASE_URL.indexOf('.supabase.co') < 0;
   </script>
   <script src="core.js"></script>

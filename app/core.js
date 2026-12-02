@@ -51,7 +51,7 @@ function toast(msg, bad) {
   if (bad && msg !== CL.err && Date.now() - closedHitAt < 1500) return;
   const t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 4200);
 }
-// ── 2026-11-12 楊老師試用回饋 階段 0②④（OUTPUTS/nopq_yang_feedback_revision_v0.1.md 第四節）──
+// ── 2026-11-12 試用回饋 階段 0②④（OUTPUTS/nopq_yang_feedback_revision_v0.1.md 第四節）──
 // 每一次跟資料庫要資料都有等待上限；「載入中」說得出在等什麼，久了加一句「還在讀」；失敗時把「載入中」換成一句話＋重新載入鈕（不再一直轉）。
 // 首頁資料 me_home 換分頁不重撈：讀過 60 秒內直接用；只要叫了會寫資料的 RPC（存檔、交出…）就作廢，回首頁會重讀；首頁有「更新」鈕。
 const RPC_LIMIT = 25000, HOME_TTL = 60000;
@@ -211,8 +211,8 @@ async function docxText(file) {
   }
   throw new Error('NOTDOCX');
 }
-// 2026-11-12 楊老師回饋階段 1（D3）：在瀏覽器裡讀字，從 Word 擴到文字型 PDF、純文字（.txt／.md）。不上傳、雲端也能用。
-// PDF 用 pdf.js（第一次讀 PDF 才從 CDN 載入，同 supabase-js 的 CDN）；掃描檔、圖片讀不到字就請他貼上。
+// 2026-11-12 試用回饋階段 1（D3）：在瀏覽器裡讀字，從 Word 擴到文字型 PDF、純文字（.txt／.md）。不上傳、雲端也能用。
+// PDF 用 pdf.js（第一次讀 PDF 才從 CDN 載入，同 supabase-js 的 CDN）；原檔直傳時，掃描檔、圖片以空字串登記。
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
 let pdfjsLoad = null;
 function pdfjsReady() {
@@ -231,13 +231,14 @@ async function pdfText(file) {
   }
   return out.join('\n\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
-const FILE_KIND = (f) => { const n = (f.name || '').toLowerCase(); return n.endsWith('.docx') ? 'docx' : n.endsWith('.pdf') ? 'pdf' : /\.(txt|md)$/.test(n) ? 'txt' : n.endsWith('.doc') ? 'doc' : 'other'; };
+const FILE_KIND = (f) => { const n = (f.name || '').toLowerCase(); return n.endsWith('.docx') ? 'docx' : n.endsWith('.pdf') ? 'pdf' : /\.(txt|md)$/.test(n) ? 'txt' : /\.(jpg|jpeg|png)$/.test(n) ? 'image' : n.endsWith('.doc') ? 'doc' : 'other'; };
 async function fileText(f) {   // 回 {text} 或 {err: 給學生看的一句話}
   const k = FILE_KIND(f);
   try {
     if (k === 'docx') return { text: await docxText(f) };
     if (k === 'txt') return { text: (await f.text()).replace(/^﻿/, '').replace(/\r\n/g, '\n').trim() };
-    if (k === 'pdf') { const t = await pdfText(f); return t ? { text: t } : { err: '這份 PDF 沒有讀到文字（可能是掃描檔或圖片），請直接把文字貼上來。' }; }
+    if (k === 'pdf') { const t = await pdfText(f); return { text: t || '' }; }
+    if (k === 'image') return { text: '' };
   } catch (e) {
     if (e && e.message === 'PDFJS') return { err: '讀 PDF 的工具沒有載入，請檢查網路，或直接把文字貼上來。' };
     return { err: k === 'docx' ? '讀不到這個 Word 檔。請確認是 .docx（舊的 .doc 請先另存成 .docx），或直接把文字貼上來。' : '讀不到這個檔案，請直接把文字貼上來。' };
@@ -264,7 +265,7 @@ ACT.wordIn = (el) => {
 let ldDone = document.readyState === 'complete';
 document.addEventListener('DOMContentLoaded', () => { ldDone = true; });
 const domReady = () => (ldDone ? Promise.resolve() : new Promise((res) => document.addEventListener('DOMContentLoaded', () => res(), { once: true })));
-// 2026-11-12 楊老師回饋階段 0④：兩個落點大檔（校系約 1.7 MB、歷年約 2.0 MB）不在開頁時下載，第一次用到落點資料（落點分析三頁、要交什麼、匯入志願）才下載。
+// 2026-11-12 試用回饋階段 0④：兩個落點大檔（校系約 1.7 MB、歷年約 2.0 MB）不在開頁時下載，第一次用到落點資料（落點分析三頁、要交什麼、匯入志願）才下載。
 // 檔名寫在 index.html 的 <script type="text/x-lazy" data-src>（換年度只改那裡）。下載失敗：畫面換成重新載入鈕，再按會重下。用到大檔的地方一律先 await ldReady()。
 let ldLoad = null, ldBusy = false;
 function ldScript(src) {
