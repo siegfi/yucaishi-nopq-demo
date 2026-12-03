@@ -186,7 +186,8 @@ function keepScan() {
       if (!(nx && nx.classList.contains('keeprow'))) el.insertAdjacentHTML('afterend', '<div class="keeprow"><button type="button" class="btn ghost sm" data-act="wordIn">用檔案帶入（Word、PDF、文字檔）</button><span class="muted small">這台電腦會暫時記住你打的字，用公用電腦記得登出。</span></div>');
     } else if (!firstCell) firstCell = el.closest('.cell');
   });
-  if (firstCell && !(firstCell.previousElementSibling && firstCell.previousElementSibling.classList.contains('keephint'))) firstCell.insertAdjacentHTML('beforebegin', '<div class="keephint muted small">這台電腦會暫時記住你打的字，按「儲存」才算存好；用公用電腦記得登出。</div>');
+  if (!location.hash.startsWith('#/write/') && firstCell && !(firstCell.previousElementSibling && firstCell.previousElementSibling.classList.contains('keephint'))) firstCell.insertAdjacentHTML('beforebegin', '<div class="keephint muted small">這台電腦會暫時記住你打的字，按「儲存」才算存好；用公用電腦記得登出。</div>');
+  if (location.hash.startsWith('#/write/') && document.querySelector('#view textarea[data-in]') && !document.getElementById('keep-page-note')) $('view').insertAdjacentHTML('beforeend', '<div id="keep-page-note" class="muted small">這台電腦會暫時記住你打的字，按「儲存」才算存好；用公用電腦記得登出。</div>');
   if (restored) toast('接回你上次在這台電腦還沒存的字。');
 }
 new MutationObserver(() => { if (!keepQueued) { keepQueued = true; setTimeout(keepScan, 0); } }).observe($('view'), { childList: true, subtree: true });
@@ -305,7 +306,7 @@ const CLOSED_ACT = new Set(['wordIn', 'acceptPrompt', 'startDoc', 'sendAnswer', 
   'qpick', 'scan', 'subDraft', 'runParse', 'rmFile', 'saveText', 'mineReset', 'invEdit', 'invEditSave', 'invSwapOpen', 'invSwapSave', 'invHide', 'invUnhide', 'invWithdraw', 'invWriteToggle',
   'invSaveText', 'invReview', 'invSubmitDraft', 'invParse', 'scanMore', 'invDone', 'invTagOpen', 'invTagYes', 'invTagKind', 'invTagCode',
   'dpPick', 'dpRemove', 'dpUp', 'dpDown', 'dpAskOpen', 'dpAskSend', 'dpAccept', 'dpCopyOpen', 'dpCopyGo', 'dpSkip', 'dpUnskip',
-  'saveVer', 'saveWish', 'asWish', 'asLook', 'asAi', 'lvWish', 'lvEdit', 'lvEditSave', 'lvDel', 'lvRestore', 'carryOk', 'doImport', 'importForce']);
+  'saveVer', 'saveWish', 'asWish', 'asLook', 'asAi', 'lvWish', 'lvEdit', 'lvEditSave', 'lvDel', 'lvRestore', 'carryOk', 'doImport', 'importForce', 'handWrite']);
 const CLOSED_IN = new Set(['answer', 'assignText', 'cell', 'pqc', 'free', 'pickSel', 'ciClaim', 'photoTog',
   'dtype', 'mtext', 'dpick', 'file', 'invEditTitle', 'invEditText', 'invNewText', 'invSwapFile', 'invType', 'invTitle', 'invText', 'invDoc', 'invFile', 'invKind', 'dpCopySel', 'dpCheck', 'score', 'listen', 'kind']);
 const closedLocked = (el) => !!S.closed && !!el.dataset && (el.dataset.act ? (CLOSED_ACT.has(el.dataset.act) || (el.dataset.act === 'openDoc' && el.dataset.state === 'warmup')) : CLOSED_IN.has(el.dataset.in));
@@ -329,7 +330,7 @@ function closedSweep() {
   bar.classList.toggle('hidden', !mine); if (!S.closed) return;
   document.querySelectorAll('[data-act],[data-in]').forEach((el) => { if (closedLocked(el)) lockEl(el); });
   const imp = $('imp-code'); if (imp) imp.readOnly = true;
-  document.querySelectorAll('#view .keeprow, #view .keephint').forEach((e) => e.classList.add('hidden'));   // 「這台電腦會記住你打的字」在唯讀時沒有意義
+  document.querySelectorAll('#view .keeprow, #view .keephint, #view #keep-page-note').forEach((e) => e.classList.add('hidden'));   // 「這台電腦會記住你打的字」在唯讀時沒有意義
 }
 function closedQueue() { if (!closedQ) { closedQ = true; setTimeout(closedSweep, 0); } }
 new MutationObserver(closedQueue).observe(document.body, { childList: true, subtree: true });
@@ -377,6 +378,7 @@ async function enter() {
     if (!h.ok) { showLogin('登入沒成功，請稍後再試。'); return; } S.home = h; S.aiOn = sw && sw.ok ? !!sw.enabled : null;
   } catch (e) { if (!(e && (e.message === 'AUTH' || /^NOT_/.test(e.message)))) bootFail(); return; }
   show('boot', false); show('app', true); $('who').textContent = S.home.nickname || '帳號';
+  if (typeof schedPrime === 'function') schedPrime(S.rt);
   if (typeof cartHead === 'function') { cartHead(); if (typeof cartSync === 'function') cartSync(); }   // 2026-11-25 第 ② 步：頂欄購物車件數（讀瀏覽器存的，不等後端）；購物車有東西才背景讀一次 my_shop 把下架的拿掉
   if (ssGet() && hashParts().path !== '#/import') { try { history.replaceState(null, '', '#/import'); } catch (e) { location.hash = '#/import'; } }   // 帶著志願代碼登入：直接到匯入頁，由它接手
   route();
@@ -391,9 +393,13 @@ function route() {
   S.docId = null; S.doc = null;
   const md = h.match(/^#\/dept\/([0-9A-Z]{6})$/);   // 2026-11-21 第三步：這一系要交的（dept.js 畫面③④⑤）
   if (md && typeof viewDept === 'function') return guard(() => viewDept(md[1]));
-  // 2026-11-09 落點分析改版 L0：三個子分頁共用「落點分析」那一格（setTab('score')）
-  const f = { '#/score': viewScore, '#/score/history': viewScoreHistory, '#/score/assess': viewScoreAssess, '#/wish': viewWish, '#/need': viewNeed, '#/mine': viewMine, '#/write': viewWrite, '#/import': viewImport,
-    '#/deliver': viewDeliver,   // 2026-11-12 階段 1：我要交的（write.js）
+  // 2026-12-03 第 28 版 段4：舊落點、歷史、評估、志願網址都回選系頁，並保留對應區塊位置。
+  const scoreJump = { '#/score/history': 'history', '#/score/assess': 'assess', '#/wish': 'wish' }[h];
+  if (scoreJump) { location.hash = '#/score?to=' + scoreJump + (scoreJump === 'assess' && hashParts().q ? '&' + hashParts().q : ''); return; }
+  S.scoreJump = (h === '#/score' && /(?:^|&)to=(history|assess|wish)(?:&|$)/.exec(hashParts().q) || [])[1] || '';
+  if (h === '#/need' || h === '#/deliver') { location.hash = '#/hand'; return; }
+  const f = { '#/score': viewScore, '#/mine': viewMine, '#/write': viewWrite, '#/import': viewImport,
+    '#/hand': viewDeliver,   // 2026-12-03 第 28 版 段5：交件（write.js）
     ...(typeof viewAcct === 'function' ? { '#/acct': viewAcct } : {}),   // 2026-11-25 第 ① 步：帳號頁（acct.js）
     ...(typeof viewShop === 'function' ? { '#/shop': viewShop, '#/book': viewBook, '#/cart': viewCart, '#/cart2': viewCart2, '#/cart3': viewCart3 } : {}),   // 2026-11-25 第 ② 步：購物車三步（shop.js）   // 2026-11-13 第 38 條：購買、預約（../shop/shop.js；沒載到就回首頁）
     ...(typeof viewClass === 'function' ? { '#/class': viewClass, '#/book': () => viewClass('book') } : {}) }[h];   // 2026-11-25 第 ③ 步：上課頁（class.js）；放在 shop.js 那一項後面，所以 #/book 改落到上課頁並捲到預約一對一（獨立購買頁外殼 shop/index.html 有自己的路由，不受影響）
@@ -444,7 +450,7 @@ function needSentence(sum) {
   if (!sum || !sum.total) return '';
   const a = sum.needReview === sum.total ? `${sum.total} 系都要審查資料` : `${sum.total} 系裡有 ${sum.needReview || 0} 系要審查資料`;
   const w = sum.writtenOnly != null ? sum.writtenOnly : sum.hasWritten;   // writtenOnly＝嚴格只算筆試；hasWritten 另含座談、上機等其他二階考試
-  return `${a}，${w ? w + ' 系有筆試' : '沒有筆試'}，${sum.hasInterview ? sum.hasInterview + ' 系有面試' : '沒有面試'}。`;
+  return `${a}，${w ? w + ' 系有筆試' : '沒有筆試'}，${sum.hasInterview ? sum.hasInterview + ' 系有面試／口試' : '沒有面試／口試'}。`;
 }
 // ── 首頁：只有「下一步」卡，走過的幕縮成一行 ──
 const STEP_CARD = {
@@ -493,7 +499,7 @@ function doneRows(j, step) {
   return rows;
 }
 async function viewHome() {
-  setTab(''); view(loading); const my = S.rt;
+  setTab('home'); view(loading); const my = S.rt;
   const h = await call('me_home'); if (!h.ok || my !== S.rt) return; S.home = h;
   const j = h.journey || {}, step = Math.max(2, j.step || 2), skip = step === 3 && j.canSkipScore === true;   // 從落點通帶志願來、還沒填成績：志願已存好，成績可以晚點填
   const { todo, pend } = homePick(h, step, skip);
@@ -505,9 +511,9 @@ async function viewHome() {
   view(`<div class="card"><div class="row spread"><h2 style="margin:0">${esc(h.nickname)}，你好。</h2><button type="button" class="btn ghost sm" data-act="tourOpen" style="min-height:44px">怎麼用</button></div><div>我們先看成績落點，再決定要寫什麼。</div>
     ${h.consent.general ? '' : '<div class="hint">同意書還沒登錄完成，暫時不能開始寫。請聯絡育才仕。</div>'}</div>
   <div class="card active"><h2>下一步</h2><p style="margin:0 0 10px">${esc(todo.t)}</p>${btn}${pendHtml}
-    <p class="muted small" style="margin:10px 0 0">${homeAt ? esc(when(new Date(homeAt).toISOString())) + ' 讀的資料。' : ''}老師那邊剛改過？<button type="button" class="btn ghost sm" data-act="homeFresh">更新</button></p></div>
+    <p class="muted small" style="margin:10px 0 0">${homeAt ? esc(when(new Date(homeAt).toISOString())) + ' 讀的資料。' : ''}老師可能剛更新內容，按〔更新〕重新讀一次。<button type="button" class="btn ghost sm" data-act="homeFresh">更新</button></p></div>
   <div id="home-sched"></div>
-  ${rows.length ? `<div class="card"><h3 style="margin-top:0">走過的</h3>${rows.map((r) => `<div class="done-row"><div><b>${esc(r[0])}</b>　${esc(r[1])}</div><a href="${esc(r[2])}">${esc(r[3])}</a></div>`).join('')}</div>` : ''}`);
+  ${rows.length ? `<details class="card today-progress"><summary><h3 style="margin:0">我的進度</h3></summary>${rows.map((r) => `<div class="done-row"><div><b>${esc(r[0])}</b>　${esc(r[1])}</div><a href="${esc(r[2])}">${esc(r[3])}</a></div>`).join('')}</details>` : ''}`);
   const prepBase = typeof SCHED === 'object' && SCHED ? SCHED.r : null;   // 2026-11-28 準備時程：行程卡這一次讀之前的那一份（讀完換了＝這一次讀到的，見 prepHome）
   const prepWait = typeof homeSched === 'function' ? homeSched(my) : null;   // 2026-11-25 第 ① 步：行程卡晚到再填（sched.js），不卡住首頁
   prepHome({ h, my, wait: prepWait, base: prepBase, todo, pend, step });   // 2026-11-28 準備時程條（問候卡下面）；畫不出來首頁照舊

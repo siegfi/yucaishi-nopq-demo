@@ -7,17 +7,18 @@
 :root {
   /* ── 顏色（舊名照留，值換成 A 色票；新加的名稱在後面） ── */
   --white:#FFFFFF;
-  --main:#1F3B5C;          /* 主色：頁首、主要按鈕、標題 */
-  --sub:#3F6A86;           /* 次要藍灰：標籤字、次要說明（舊 #5E8CA7 白底只有 3.63） */
+  --main:#1F6A19;          /* 稿紙A；舊 #1F3B5C */
+  --main-text:#F8F5EA;     /* 稿紙A：主鈕（--main 底）上的字色 */
+  --sub:#223C28;           /* 稿紙A；舊 #3F6A86 */
   --accent:#F2B544;        /* 強調色：只當底色或左邊框，上面放深字；不可當字色 */
   --accent-ink:#8A5A00;    /* 強調色的字色版（舊 accent #D08A1E 當字只有 2.86） */
-  --text:#1D2433;
-  --muted:#4A5565;         /* 次要文字（舊 #5B6472） */
-  --bg:#FFFFFF;            /* 卡片、輸入框底 */
-  --soft:#EEF2F6;          /* 頁面底色（舊 #F4F5F7） */
-  --line:#D9DDE3;          /* 裝飾用分隔線、卡片邊（不是可操作元件的邊界） */
-  --border-strong:#7C8A9C; /* 輸入框、次要按鈕的邊界（白底 3.52、頁底 3.13） */
-  --focus:#1F5FA8;         /* 鍵盤焦點框 */
+  --text:#072311;          /* 稿紙A；舊 #1D2433 */
+  --muted:#4D5D4C;         /* 稿紙A；舊 #4A5565 */
+  --bg:#FFFFFF;            /* 稿紙A 維持白（Codex 擬 #EEE6D1：--ok 綠字只有 4.23；老師頁、後台卡片與列印仍用白）；學生站卡片在 app.css 已改透明 */
+  --soft:#F7F1DF;          /* 稿紙A；舊 #EEF2F6 */
+  --line:#C7C9B8;          /* 稿紙A；舊 #D9DDE3 */
+  --border-strong:#4D5D4C; /* 稿紙A；舊 #7C8A9C */
+  --focus:#1F6A19;         /* 稿紙A；舊 #1F5FA8 */
   --ok:#1E7B4B;            /* 保底、完成 */
   --mid:#1F5FA8;           /* 正常（A 方向：從橘改藍，跟「警告」分開） */
   --dream:#7A3E9D;         /* 夢幻 */
@@ -49,11 +50,20 @@
   --fs-base:16px;  /* 內文、按鈕、輸入框 */
   --fs-lg:20px;    /* 卡片標題、區塊標題 */
   --fs-xl:26px;    /* 頁面標題、大數字 */
-  --font:"Noto Sans TC", system-ui, -apple-system, "Microsoft JhengHei", sans-serif;
+  --font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; /* 稿紙A；舊 "Noto Sans TC", system-ui, -apple-system, "Microsoft JhengHei", sans-serif */
 
   /* ── 尺寸 ── */
   --tap:44px;      /* 可點的東西最小高度（Apple 建議值；WCAG 2.5.5 AAA） */
   --radius:6px;
+
+  /* ── 稿紙 A 擴充 token ── */
+  --paper:#F7F1DF;
+  --paper-2:#EEE6D1;
+  --moss:#DFE2C9;
+  --ink:#072311;
+  --ink-2:#223C28;
+  --rule:#C7C9B8;
+  --font-display:"Noto Serif TC","Source Han Serif TC","Songti TC","PMingLiU",serif;
 }
 
 /* ── 鍵盤焦點：每個可操作的東西按 Tab 都看得到 ── */

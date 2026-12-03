@@ -178,7 +178,9 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('input', (ev) => { const el = ev.target.closest('[data-in]'); if (el && IN[el.dataset.in]) IN[el.dataset.in](el, ev); });
 function originalActionHtml(item, fileAssetId) {
   if (item && item.replaced === true) return '<span class="muted small">已換新版</span>';
-  return item && item.hasOriginal === true && fileAssetId ? `<button type="button" class="btn sm ghost" data-act="fileOriginal" data-id="${esc(fileAssetId)}">看原檔</button>` : '';
+  const now = item && item.hasOriginal === true && fileAssetId ? `<button type="button" class="btn sm ghost" data-act="fileOriginal" data-id="${esc(fileAssetId)}">看原檔</button>` : '';
+  const prev = item && item.prevOriginal === true && item.prevFileAssetId ? `<button type="button" class="btn sm ghost" data-act="fileOriginal" data-id="${esc(item.prevFileAssetId)}">看上一版原檔</button><!-- 暫定字 -->` : '';
+  return now + prev;
 }
 function fileErrorText(code) { return FILE_ERRS[code] || `暫時打不開，請稍後再試（代碼 ${code || 'UNKNOWN'}）`; }
 function showOriginalImage(url, fileName) {
@@ -658,8 +660,8 @@ async function viewMaterials() {
   const r = await call('teacher_material_reviews', { p_status: S.matFilter }); if (!r.ok) return;
   const tab = (k, t) => `<button class="btn sm ${S.matFilter === k ? '' : 'ghost'}" data-act="matFilter" data-f="${k}">${t}</button>`;
   view(`<div class="card"><h2>素材待回</h2><p class="muted small" style="margin:0 0 6px">學生交來的課程學習成果、多元表現。回一段意見；覺得還不夠，勾「請學生補一下」，學生改完會再交一輪。</p><div class="row">${tab('pending', '待回')}${tab('needMore', '請學生補')}${tab('replied', '已回')}${tab('all', '全部')}</div></div>`
-    + ((r.reviews || []).map((m) => `<div class="card"><div class="row spread"><b>${esc(m.nickname)}｜${esc(KIND_NAME[m.kind] || m.kind)}｜${esc(m.title || m.fileName || '')}</b><span><span class="pill">${m.selfWritten ? '在 NOPQ通 補寫' : '上傳的檔'}</span><span class="pill">第 ${esc(m.round)} 輪</span><span class="pill ${m.status === 'pending' ? 'warn' : 'ok'}">${esc(MAT_STATUS[m.status] || m.status)}</span></span></div>
-      ${m.studentNote ? `<div class="muted small">學生附註：${esc(m.studentNote)}</div>` : ''}<div class="row" style="margin-top:6px">${originalActionHtml(m, m.fileAssetId)}</div>
+    + ((r.reviews || []).map((m) => `<div class="card"><div class="row spread"><b>${esc(m.nickname)}｜${esc(KIND_NAME[m.kind] || m.kind)}｜${esc(m.title || m.fileName || '')}</b><span><span class="pill">${m.selfWritten ? '在 NOPQ通 補寫' : '上傳的檔'}</span><span class="pill">第 ${esc(m.round)} 輪</span><span class="pill ${m.status === 'pending' ? 'warn' : 'ok'}">${esc(MAT_STATUS[m.status] || m.status)}</span>${m.prevRound ? `<span class="pill">接續上一輪（上次：${m.prevStatus === 'needMore' ? '請學生補' : '已回覆'}）</span><!-- 暫定字 -->` : ''}</span></div>
+      ${m.studentNote ? `<div class="muted small">學生附註：${esc(m.studentNote)}</div>` : ''}<div class="row" style="margin-top:6px">${originalActionHtml(m, m.fileAssetId)}${m.submittedText != null && m.prevSubmittedText != null ? `<button type="button" class="btn sm ghost" data-act="matDiff" data-id="${esc(m.reviewId)}">看這一輪改了哪裡</button><!-- 暫定字 -->` : ''}</div>
       <details ${m.status === 'pending' ? 'open' : ''}><summary class="muted small">內容（${esc(String(m.text || '').length)} 字）</summary><div class="ro" style="white-space:pre-wrap;margin-top:6px">${esc(m.text || '（沒有讀到文字）')}</div></details>
       ${m.teacherNote ? `<div class="cm">我回的：${esc(m.teacherNote)}</div>` : ''}
       ${m.status === 'pending' ? `<label class="f" for="mn-${esc(m.reviewId)}">回學生的話（必填）</label><textarea id="mn-${esc(m.reviewId)}" data-in="matNote" data-id="${esc(m.reviewId)}" maxlength="2000" style="min-height:70px">${esc(S.matNote[m.reviewId] || '')}</textarea>
@@ -667,6 +669,12 @@ async function viewMaterials() {
         <div style="margin-top:8px"><button class="btn sm" data-act="matReply" data-id="${esc(m.reviewId)}">送出</button></div>` : ''}</div>`).join('') || '<div class="card muted">這裡沒有。</div>'));
 }
 ACT.matFilter = (el) => { S.matFilter = el.dataset.f; viewMaterials(); };
+ACT.matDiff = async (el) => {
+  const r = await call('teacher_material_reviews', { p_status: 'all' }, { quiet: true }).catch(() => null), m = r && (r.reviews || []).find((x) => String(x.reviewId) === String(el.dataset.id));
+  if (!m || m.submittedText == null || m.prevSubmittedText == null) { toast('找不到這一輪的文字對照。', true); return; } /* 暫定字 */
+  const df = TD.diffText(m.prevSubmittedText, m.submittedText), html = `<div class="muted small">前一輪與這一輪：<del style="background:var(--bad-bg);color:var(--bad)">紅底劃線</del>＝後來拿掉的，<ins style="background:var(--ok-bg);color:var(--ok);text-decoration:none">綠底</ins>＝後來加的。</div><!-- 暫定字 --><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:6px"><div class="cellv"><div class="ro" style="white-space:pre-wrap">${segHtml(df.left)}</div></div><div class="cellv"><div class="ro" style="white-space:pre-wrap">${segHtml(df.right)}</div></div></div>`;
+  const box = document.createElement('div'); box.id = 'original-viewer'; box.className = 'original-viewer'; box.innerHTML = `<div class="card" role="dialog" aria-modal="true"><div class="row spread"><b>這一輪改了哪裡</b><!-- 暫定字 --><button type="button" class="btn sm ghost" data-close-original>關閉</button></div>${html}</div>`; box.addEventListener('click', (ev) => { if (ev.target === box || ev.target.closest('[data-close-original]')) box.remove(); }); document.body.appendChild(box);
+};
 IN.matNote = (el) => { S.matNote[el.dataset.id] = el.value; };
 IN.matMore = (el) => { S.matMore[el.dataset.id] = el.checked; };
 ACT.matReply = async (el) => {

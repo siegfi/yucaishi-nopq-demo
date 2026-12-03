@@ -4,6 +4,7 @@ function markReqSeen() {
   if (!S.reqSeen) S.reqSeen = call('me_mark_card_viewed', { p_lesson_id: 'req_seen' }, { quiet: true }).catch(() => null);
   return S.reqSeen;
 }
+let needRedraw = null;
 // 2026-11-12 繁星顯示：志願系有核准的繁星對應就在卡片上照分則原文列。先把頁面畫出來，繁星資料回來再補（不讓整頁多等一支查詢；查不到就不顯示）
 function fetchStars(items) {
   return call('dept_info', { p_codes: items.map((x) => String(x.deptCode)), p_year: YEAR, p_channel: CHANNEL }, { quiet: true })
@@ -26,9 +27,10 @@ async function viewNeed() {
   const invHad = S.mine && S.mine.inv ? Object.values(S.mine.inv).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0) : undefined;
   let invN = invHad, starsNow = {}, verdictsNow = {}, reasonsNow = {}, dlNow = {};
   const dlP = typeof dlLoad === 'function' ? dlLoad() : null;   // 2026-11-28：每一系的上傳截止日，先畫頁面、算好再補（同上面的判定）
-  const render = (stars) => view(`<div class="card active"><h2>審查資料準備指引</h2><p class="muted small" style="margin:0 0 6px">這幾系要你交什麼、題目是什麼。</p><p style="margin:0 0 6px">${esc(NG.guideSummary(items))}</p><p class="muted" style="margin:0">${esc(NG.WORDS.needIntro)}</p></div>
-    ${items.map((it) => NG.renderGuideCard(it, stars[String(it.deptCode)], { docs, official: w.official, invN, verdictByDept: verdictsNow, reasonByDept: reasonsNow, deadlineByDept: dlNow })).join('')}
-    <div class="card"><button class="btn" data-act="needDone">看過了，往下</button></div>`);
+  const render = (stars) => { const codes = items.map((it) => String(it.deptCode)); if (!codes.includes(S.needPick)) S.needPick = codes[0]; const picked = items.find((it) => String(it.deptCode) === S.needPick) || items[0]; const name = (picked.schoolName || '') + ' ' + (picked.name || ''); const tabs = items.length > 1 ? `<div class="needpick" role="tablist" aria-label="選一個志願系">${items.slice(0, 6).map((it) => { const code = String(it.deptCode), title = ((it.schoolName || '') + ' ' + (it.name || '')).trim(), on = code === S.needPick; return `<button type="button" role="tab" class="needtab" aria-selected="${on}" data-act="needPick" data-code="${esc(code)}" title="${esc(title)}">第 ${esc(it.rank)} 志願<br><span>${esc(title)}</span></button>`; }).join('')}</div>` : ''; view(`<div class="card active"><h2>審查資料準備指引</h2><p class="muted small" style="margin:0 0 6px">這幾系要你交什麼、題目是什麼。</p><p style="margin:0 0 6px">${esc(NG.guideSummary(items))}</p><p class="muted" style="margin:0">${esc(NG.WORDS.needIntro)}</p></div>
+    ${tabs}<div role="tabpanel" aria-label="${esc(name.trim())}">${NG.renderGuideCard(picked, stars[String(picked.deptCode)], { docs, official: w.official, invN, verdictByDept: verdictsNow, reasonByDept: reasonsNow, deadlineByDept: dlNow })}</div>
+    <div class="card"><button class="btn" data-act="needDone">看過了，往下</button></div>`); };
+  needRedraw = () => { const y = window.scrollY; render(starsNow); window.scrollTo(0, y); };
   render({}); markReqSeen();
   if (invHad === undefined && w.official) {   // 背景補件數；0 件才需要重畫（按鈕換回「去看你放了哪幾件」）
     call('my_inventory', {}, { quiet: true }).then((r) => {
@@ -51,6 +53,7 @@ async function viewNeed() {
   });
 }
 ACT.needDone = async (el) => { el.disabled = true; try { await markReqSeen(); } finally { el.disabled = false; } location.hash = '#/mine'; };
+ACT.needPick = (el) => { S.needPick = el.dataset.code; if (needRedraw) needRedraw(); };
 // ── 匯入志願：貼落點通的志願代碼（或網址帶 ?ld1=）──
 function impSay(id, html) { const el = $(id); if (!el) return; if (html) el.innerHTML = html; el.classList.toggle('hidden', !html); }
 async function viewImport() {

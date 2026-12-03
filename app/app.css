@@ -5,7 +5,7 @@
   body { padding-bottom:78px; }
   .hidden { display:none !important; }
   a { color:var(--main); }
-  header.top { background:var(--main); color:var(--white); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  header.top { background:var(--main); color:var(--white); padding:9px 14px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
   header.top .brand { font-weight:700; font-size:var(--fs-lg); color:var(--white); text-decoration:none; white-space:nowrap; flex:none; } header.top .who { font-size:var(--fs-sm); opacity:.9; display:flex; gap:8px; align-items:center; flex-wrap:nowrap; justify-content:flex-end; min-width:0; }   /* 2026-11-25 Hallmark N22：品牌與頂欄不折行 */
   header.top .who > #who { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } header.top .who .btn { white-space:nowrap; flex:none; }   /* 名字太長就截斷，〔登出〕不掉到第二行 */
   .doc-row:has(> select) { flex-wrap:wrap; } .doc-row:has(> select) > .dmain { flex:1 1 10em; min-width:0; overflow-wrap:anywhere; } .doc-row > select { flex:1 1 12em; width:auto; }   /* 2026-11-25 Hallmark N23：「還沒分類的」檔名不再被下拉選單擠成直排（mine.js:635）；窄的時候選單換到下一行 */
@@ -424,7 +424,7 @@ details[data-wl-fold][open] > summary::before, .prep-all[open] > summary::before
 .dhist-table caption { text-align: left; margin: 4px 0; }
 .dhist { margin: 8px 0 0; overflow: hidden; }
 .dhist-table td[rowspan] { text-align: center; vertical-align: middle; }
-.histbtn { margin-left: 4px; }
+.histbtn { margin-left: 4px; flex:none; margin-top:8px; }
 .nfsec { margin-top: 12px; }
 .nfsec h3 { margin: 0 0 5px; font-size: var(--fs-sm); }
 .nfrow { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; font-size: var(--fs-sm); }
@@ -434,4 +434,136 @@ details[data-wl-fold][open] > summary::before, .prep-all[open] > summary::before
   #sc-avoid .tick { white-space: normal; }
   .sc-cmp, .dhist-table { font-size: var(--fs-sm); }
   .sc-cmp th, .sc-cmp td, .dhist-table th, .dhist-table td { padding: 4px 2px; }
+}
+
+/* ── 2026-12-01 稿紙樣式 A（a31）── */
+/* 1. 頁面與標題 */
+html, body { background:var(--paper); color:var(--ink); }
+h1, h2, h3 { font-family:var(--font-display); font-weight:600; line-height:1.3; }
+
+/* 2. 頂欄 */
+header.top { background:var(--paper); color:var(--ink); border-bottom:1px solid var(--rule); }
+header.top .brand { color:var(--ink); font-family:var(--font-display); }
+header.top .who { opacity:1; }
+header.top .who a, header.top .who .shoplink, header.top .who .acctlink, header.top .who .classlink { color:var(--ink); }
+header.top .brand .ic { background:var(--paper-2); color:var(--ink); border:1px solid var(--ink); border-radius:var(--radius); }
+header.top .brand .ic i:nth-child(2), header.top .brand .ic i:nth-child(3) { color:var(--main); }
+header.top .cart-n { background:var(--paper-2); color:var(--ink); }
+header.top :focus-visible { outline-color:var(--focus); }
+
+/* 3. 細線分段，取代卡片框 */
+.card { background:transparent; border:0; border-top:1px solid var(--rule); border-radius:0; box-shadow:none; padding:14px 0; }
+#student-tour > .card { background:var(--paper); border:1px solid var(--rule); border-radius:var(--radius); }
+.card.active { border-color:var(--rule); border-left:3px solid var(--main); box-shadow:none; padding-left:12px; }
+details.card > summary { min-height:var(--tap); }
+.cell { background:transparent; border:0; border-top:1px solid var(--rule); border-radius:0; padding:10px 0; }
+
+/* 4. 提示與老師的話 */
+.hint { background:transparent; border:0; border-radius:0; color:var(--ink-2); padding:0; }
+.teach { background:var(--moss); border:0; border-radius:0; }
+
+/* 5. 標籤 */
+.pill { background:transparent; border-color:var(--muted); color:var(--muted); border-radius:999px; }
+.pill.on { background:var(--paper-2); border-color:var(--sub); color:var(--sub); }
+.pill.main { background:transparent; border-color:var(--main); color:var(--main); }
+.pill.ok { background:transparent; border-color:var(--ok); color:var(--ok); }   /* 手改：--ok 在紙色 2 只有 4.23，透明底（紙色）4.66 */
+.pill.warn { background:transparent; border-color:var(--warn); color:var(--warn); }
+.pill.bad { background:transparent; border-color:var(--bad); color:var(--bad); }
+
+/* 6. 按鈕 */
+.btn { min-height:var(--tap); border-radius:999px; border-color:var(--main); background:var(--main); color:var(--main-text); }
+.btn.ghost { background:transparent; color:var(--ink); border-color:var(--border-strong); }
+.btn.warn { background:transparent; color:var(--bad); border-color:var(--bad); }
+.btn.on { background:var(--main); color:var(--main-text); border-color:var(--main); }
+.btn:disabled { background:var(--paper-2); color:var(--muted); border-color:var(--rule); }
+.btn.sm { min-height:var(--tap); }
+
+/* 7. 輸入框與稿紙橫線 */
+textarea, .cell textarea { min-height:84px; line-height:32px; color:var(--ink); background-color:var(--paper-2); background-image:repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--rule) 31px, var(--rule) 32px); background-position:0 4px; background-attachment:local; border:1px solid var(--border-strong); border-radius:0; }
+textarea.big { min-height:200px; }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=search], input[type=tel], input[type=date], input[type=time], input[type=datetime-local], input[type=url], select { background:var(--paper-2); color:var(--ink); border-color:var(--border-strong); }
+
+/* 8. 寫稿頁存檔鈕列 */
+.row:has(> [data-act="saveDraft"]) { position:fixed; left:0; right:0; bottom:0; z-index:12; margin:0 !important; justify-content:center; background:var(--paper-2); border-top:1px solid var(--ink); padding:8px max(12px, calc((100% - 640px) / 2 + 12px)) calc(8px + env(safe-area-inset-bottom)); }
+body:has([data-act="saveDraft"]) { padding-bottom:calc(180px + env(safe-area-inset-bottom)); }
+@media (min-width:900px) { .row:has(> [data-act="saveDraft"]) { padding-left:max(12px, calc((100% - 760px) / 2 + 12px)); padding-right:max(12px, calc((100% - 760px) / 2 + 12px)); } }
+
+/* 9. 底部分頁 */
+nav.tabs { background:var(--paper); border-top:1px solid var(--ink); }
+nav.tabs a { color:var(--ink-2); }
+nav.tabs a.on { color:var(--main); box-shadow:inset 0 2px 0 var(--main); }
+@media (min-width:900px) { nav.tabs { border-right-color:var(--rule); } nav.tabs a.on { background:var(--paper-2); box-shadow:inset 4px 0 0 var(--main); } }
+
+/* 10. 行程列 */
+.sched-row + .sched-row { border-top:1px solid var(--rule); }
+.sched-next b, .sched-row > .muted { font-family:var(--font-display); font-size:var(--fs-lg); }
+
+/* 11. 落點頁收合列、面板與購物車固定列 */
+.selline, .selsheet, .cartbar { background:var(--paper); }
+.seldots i, .slot, .selchip.empty { background:var(--paper-2); }
+
+/* 2026-12-02 第 26 版版面批 */
+@media (max-width:899px) { nav.tabs { padding:2px 2px calc(2px + env(safe-area-inset-bottom)); } nav.tabs a { min-height:44px; padding:4px 1px; font-size:var(--fs-sm); line-height:1.25; white-space:normal; } }
+.selbar.mini .selhead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.hist-warn { color:var(--bad); font-weight:700; margin:6px 0; }
+.needpick { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
+.needtab { min-height:44px; min-width:0; max-width:100%; font-size:var(--fs-sm); overflow:hidden; text-align:left; }
+.needtab span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.needtab[aria-selected="true"] { border:3px solid var(--main); font-weight:700; }
+.iref { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
+
+/* 2026-12-03 第 28 版 段2 */
+.dept-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 14px; }
+.dept-tabs .btn { min-height:var(--tap); }
+#keep-page-note { margin:16px 0 calc(16px + env(safe-area-inset-bottom)); }
+@media (max-width:640px) {
+  .dept-tabs { flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; }
+  .dept-tabs .btn { flex:0 0 auto; }
+  #view .dwrap { display:block; }
+  #view .dfocus { margin:0; }
+  #view .dfocus > details { margin:0; }
+  #view .wl-official { display:flex; align-items:center; gap:6px; margin-top:6px; }
+  #view .wl-official .btn { flex:0 0 auto; }
+  #view .wl-how { margin-top:12px; }
+  #view .card:has(> .wl-how) { display:flex; flex-direction:column; }
+  #view .card:has(> .wl-how) > .wl-how { order:10; }
+  #view .card:has(> .wl-how) > .wl-actions { order:20; }
+  #view .row.wl-actions { position:sticky; left:auto; right:auto; bottom:0; z-index:12; margin:10px -12px 0 !important; padding:8px 12px calc(8px + env(safe-area-inset-bottom)); background:var(--paper-2); border-top:1px solid var(--ink); justify-content:center; }
+  #view .row.wl-actions .btn { min-height:var(--tap); }
+}
+/* 2026-12-03 第 28 版 段3 */
+.today-progress > summary, .today-notice > summary { cursor:pointer; min-height:var(--tap); display:flex; align-items:center; }
+/* 2026-12-03 第 28 版 段4 */
+.choose-search { margin:0 0 12px; } .choose-search input { width:100%; min-height:var(--tap); }
+.choose-section { scroll-margin-top:68px; } .choose-history .dhist { margin:10px 0; }
+@media (max-width:640px) {
+  .choose-history .dhist-table, .choose-history .dhist-table tbody, .choose-history .dhist-table tr, .choose-history .dhist-table th, .choose-history .dhist-table td { display:block; width:100%; }
+  .choose-history .dhist-table thead { display:none; } .choose-history .dhist-table tr { border-top:1px solid var(--line); padding:8px 0; }
+  .choose-history .dhist-table th { border:0; padding:0 0 4px; } .choose-history .dhist-table td { border:0; padding:3px 0; }
+  .choose-history .dhist-table td::before { content:attr(data-year); color:var(--muted); display:inline-block; min-width:4em; }
+  .wl-phone-title { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:var(--fs-sm); }
+.wl-phone-title span:first-child { color:var(--main); font-weight:700; }
+
+/* 2026-12-03 第 28 版 段4 */
+.sched-top { padding:0 12px; background:var(--bg); }
+.sched-top-row { max-width:var(--max); margin:auto; display:flex; align-items:center; gap:8px; }
+.sched-top .sched-row { flex:1; margin:0; padding:6px 0; }
+.choose-history > summary, #choose-assess > summary { min-height:44px; display:flex; align-items:center; }
+@media (max-width:640px) {
+  .wl-main-title { display:none; }
+  .dhist-table, .dhist-table tbody, .dhist-table tr, .dhist-table th, .dhist-table td { display:block; width:100%; }
+  .dhist-table thead { display:none; }
+  .dhist-table tr { border-top:1px solid var(--line); padding:7px 0; }
+  .dhist-table th { border:0; padding:0 0 3px; }
+  .dhist-table td { border:0; padding:3px 0; }
+  .dhist-table td::before { content:attr(data-year) '　' attr(data-f); color:var(--muted); display:inline-block; min-width:8em; }
+  .dhist-table td[rowspan]::before { content:attr(data-year); }
+}
+}
+/* 2026-12-03 第 28 版 段5 */
+@media (max-width:640px) {
+  .sched-top-row { min-height:var(--tap); }
+  .sched-top-row > .linkbtn, .sched-top-mini { min-height:var(--tap); flex:0 0 auto; }
+  .sched-top-hide { color:var(--muted); }
+  .sched-top-mini { margin:4px 0; }
 }

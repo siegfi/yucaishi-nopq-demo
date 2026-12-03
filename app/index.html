@@ -93,9 +93,10 @@
 </div>
 <div id="app" class="hidden">
   <header class="top"><a class="brand" href="#/"><span class="ic" aria-hidden="true"><i>N</i><i>O</i><i>P</i><i>Q</i></span>NOPQ通</a><span class="who"><a href="#/class" class="classlink">上課</a><a href="#/cart" class="shoplink" id="cart-link" aria-label="購物車">購物車<span class="cart-n hidden" id="cart-n"></span></a><a href="#/acct" class="acctlink"><span id="who">帳號</span></a></span></header>
+  <div id="sched-top" class="sched-top hidden" aria-live="polite"></div>
   <main id="view"></main>
-  <!-- 2026-11-13 改版建議第 29 條：分頁改名。寬螢幕左欄用全名（.tf），手機底部分頁列放不下，用短名（.ts）；aria-label 一律全名 -->
-  <nav class="tabs" id="tabs"><a href="#/score" data-t="score" aria-label="落點分析">落點分析</a><a href="#/wish" data-t="wish" aria-label="我的志願">我的志願</a><a href="#/need" data-t="need" aria-label="審查資料準備指引"><span class="tf">審查資料準備指引</span><span class="ts">準備指引</span></a><a href="#/mine" data-t="mine" aria-label="我的學習歷程"><span class="tf">我的學習歷程</span><span class="ts">學習歷程</span></a><a href="#/write" data-t="write" aria-label="撰寫NOPQ">撰寫NOPQ</a></nav>
+  <!-- 2026-12-03 第 28 版 段3：手機底部分頁與寬螢幕左欄使用同一組五入口。 -->
+  <nav class="tabs" id="tabs"><a href="#/" data-t="home" aria-label="今天">今天</a><a href="#/score" data-t="score" aria-label="選系">選系</a><a href="#/mine" data-t="mine" aria-label="我的素材">我的素材</a><a href="#/write" data-t="write" aria-label="寫稿">寫稿</a><a href="#/hand" data-t="deliver" aria-label="交件">交件</a></nav>
 </div>
 <div id="toast" class="toast hidden"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script>

@@ -4,7 +4,7 @@
 // 畫面上的字：行程、下一個截止、還有 n 天、今天截止、看全部日期、選好志願那一句（12_五入口畫面稿_說明_v0.1.md 第 4 節新字表第 12、15、16、20、21 列）；收起＝待確認表第 84 條。
 // 2026-11-25 第 ③ 步：行程卡加課（my_schedule 的 classes）與〔看上課頁〕；字照 nopq_step3_class_frontend_plan_20261125.md 第 4 節新字表第 13、14 行（課、申請、看上課頁）。
 
-const SCHED = { r: null, open: false };
+const SCHED = { r: null, open: false, loading: null, topOpen: false, topCollapsed: false, err: '' };
 const SCHED_WD = '日一二三四五六';
 const schedYmd = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? [+m[1], +m[2], +m[3]] : null; };
 function schedDate(s) {   // 「2027-05-04」→「5/4（二）」；用年月日拆開組，不用 new Date(字串)（會被當零時區）
@@ -55,6 +55,21 @@ function schedRowHtml(g, today) {
   const dt = schedDateY(g.date, today) + (g.end && g.end !== g.date ? '～' + (sameY ? schedDate(g.end) : schedDateY(g.end, today)) : ''), who = schedWho(g), tail = schedTail(g);
   return `<div class="sched-row"><span><span class="pill">申請</span>　<b>${esc(dt)}</b>　${esc(g.label)}${schedKeyHtml(g, today)}${who ? '　' + esc(who) : ''}</span>${tail ? `<span class="muted">${esc(tail)}</span>` : ''}</div>`;   // 2026-11-25 第 ③ 步：小標「申請」（全站共同日期也標）
 }
+function schedTopRender() {
+  const el = $('sched-top'), r = SCHED.r; if (!el || !r || r.today == null) return;
+  const rows = schedItems(r).filter((g) => typeof g.daysLeft !== 'number' || g.daysLeft >= 0).slice(0, 3);
+  if (!rows.length) { el.classList.add('hidden'); return; }
+  if (SCHED.topCollapsed && window.matchMedia('(max-width:640px)').matches) { el.innerHTML = '<button type="button" class="linkbtn sched-top-mini" data-act="schedTopShow">最近行程</button>'; el.classList.remove('hidden'); return; }
+  const shown = SCHED.topOpen ? rows : rows.slice(0, 1);
+  const detail = `<button type="button" class="linkbtn" data-act="schedTop">${SCHED.topOpen ? '收合' : '展開'}</button>`;
+  const hide = '<button type="button" class="linkbtn sched-top-hide" data-act="schedTopHide">收起</button>';
+  el.innerHTML = `<div class="sched-top-row">${shown.map((g) => schedRowHtml(g, r.today)).join('')}${detail}${hide}</div>`;
+  el.classList.remove('hidden');
+}
+function schedTopSave() { try { sessionStorage.setItem('ycs-sched-top', SCHED.topCollapsed ? 'collapsed' : (SCHED.topOpen ? 'open' : 'closed')); } catch (e) { /* 不支援時仍可當次操作 */ } }
+ACT.schedTop = () => { SCHED.topOpen = !SCHED.topOpen; schedTopSave(); schedTopRender(); };
+ACT.schedTopHide = () => { SCHED.topCollapsed = true; schedTopSave(); schedTopRender(); };
+ACT.schedTopShow = () => { SCHED.topCollapsed = false; schedTopSave(); schedTopRender(); };
 // 2026-11-25 第 ③ 步：課（my_schedule 的 classes；一對一 kind 是 tutor、直播課 kind 是 live）。日期與時間一律換成台北時間；daysLeft 是後端算的，負的（今天以前）不列；今天稍早已結束的課後端還會回，這裡不用手機時鐘去濾
 function schedTp(iso) {
   try {
@@ -82,15 +97,15 @@ function schedClassRowHtml(g, today) {
 function schedCardHtml(r, open) {
   const all = schedItems(r), hasDepts = !!(r.depts && r.depts.length);
   const upc = all.filter((g) => typeof g.daysLeft !== 'number' || g.daysLeft >= 0);   // 申請日期：展開也只列今天以後的（過了的日期不再列）
-  const cs = schedClassItems(r).slice(0, 2), apTop = upc.slice(0, 3 - cs.length), top = cs.concat(apTop).sort(schedCmp);   // 2026-11-25 第 ③ 步：接下來三件＝課最多 2 件，其餘補申請日期；展開只列申請日期、不列課（課在上課頁看全部）
-  const rows = open ? upc : top;
+  const classes = schedClassItems(r), top = classes.concat(upc).sort(schedCmp).slice(0, 3);
+  const rows = open ? top.filter((g) => g.kind === 'class').concat(upc).sort(schedCmp) : top;
   const nx = hasDepts ? upc.find((g) => g.kind === 'uploadDeadline') : null;
   const next = nx ? `<p class="sched-next"><b>下一個截止：${esc(schedDateY(nx.date, r.today))}</b>${schedWho(nx) ? '　' + esc(schedWho(nx)) : ''}${schedTail(nx) ? '　<b>' + esc(schedTail(nx)) + '</b>' : ''}</p>` : '';
   const hint = hasDepts ? '' : '<div class="hint" style="margin:0 0 6px">選好志願，這裡會排出每一系的繳交截止、面試／口試、放榜。</div>';
-  const more = upc.length > apTop.length ? `<button type="button" class="btn sm ghost" data-act="schedMore" aria-expanded="${open ? 'true' : 'false'}">${open ? '收起' : '看全部日期'}</button>` : '';   // 有沒有「還沒列出的申請日期」才出現，不算課
+  const more = upc.length > top.filter((g) => g.kind !== 'class').length ? `<button type="button" class="btn sm ghost" data-act="schedMore" aria-expanded="${open ? 'true' : 'false'}">${open ? '收起' : '看完整日程'}</button>` : '';   // 有沒有「還沒列出的申請日期」才出現，不算課
   const acts = `<div class="row" style="margin-top:8px">${more}<a class="btn sm ghost" id="sched-class" href="#/class">看上課頁</a></div>`;   // 卡一出現就有〔看上課頁〕，不論有沒有課
   const help = hasDepts ? '<p class="muted small sched-help">來不及、不知道先做哪一篇？找你的老師幫你排先後（不用錢）。要一對一，<a href="#/shop">在這裡買時數</a>。</p>' : '';   // 2026-11-28 合併表 ★8（教育長「照推薦先做」的字）
-  return `<div class="card" id="sched-card"><h2>行程</h2>${schedPendHtml(r)}${next}${hint}${rows.map((g) => (g.kind === 'class' ? schedClassRowHtml(g, r.today) : schedRowHtml(g, r.today))).join('')}${acts}${help}</div>`;
+  return `<div class="card" id="sched-card"><h2>重要日程</h2>${schedPendHtml(r)}${next}${hint}${rows.map((g) => (g.kind === 'class' ? schedClassRowHtml(g, r.today) : schedRowHtml(g, r.today))).join('')}${acts}${help}</div>`;
 }
 // 2026-11-25 第 ② 步：待付款訂單提醒（my_schedule 的 pendingOrders；後端 29m 只列沒逾時的、每張帶 expiresAt）。沒有 pendingOrders 或空的就不畫；期限用 shopDue（台北時間），沒有 shopDue 或沒有 expiresAt 就不寫期限
 function schedPendHtml(r) {
@@ -104,26 +119,32 @@ function schedPendHtml(r) {
   return `<div class="sched-pend" id="sched-pend"><div><b>${esc(t)}</b><div class="muted">${esc(sub)}</div></div><a class="btn sm" href="#/acct">看訂單</a></div>`;
 }
 function schedErrHtml(msg) {
-  return `<div class="card" id="sched-card"><h2>行程</h2><div class="state state-error" style="margin:0"><p style="margin:0">${esc(msg)}</p><div class="state-act"><button type="button" class="btn" data-act="schedRetry">重新載入</button></div></div></div>`;
+  return `<div class="card" id="sched-card"><h2>重要日程</h2><div class="state state-error" style="margin:0"><p style="margin:0">${esc(msg)}</p><div class="state-act"><button type="button" class="btn" data-act="schedRetry">重新載入</button></div></div></div>`;
+}
+async function schedPrime(my) {
+  if (SCHED.r) return SCHED.r;
+  if (SCHED.loading) return SCHED.loading;
+  SCHED.loading = call('my_schedule', {}, { quiet: true }).then((r) => {
+    if (r && r.ok !== false && r.today != null) {
+      SCHED.r = r; SCHED.open = false;
+      try { const saved = sessionStorage.getItem('ycs-sched-top'); SCHED.topOpen = saved === 'open'; SCHED.topCollapsed = saved === 'collapsed'; } catch (e) { /* 保持預設 */ }
+      schedTopRender();
+    }
+    return r;
+  }).catch((e) => { SCHED.err = (e && e.message === 'NET' && lastFailMsg) || '請檢查網路，再按「重新載入」。'; return null; }).finally(() => { SCHED.loading = null; });
+  return SCHED.loading;
 }
 // 首頁其他卡先畫；行程卡晚到再填，不卡住首頁（core.js viewHome 畫好之後呼叫）
 async function homeSched(my) {
   const slot = $('home-sched'); if (!slot) return;
   slot.innerHTML = '<div class="state state-loading">正在讀你的資料…</div>';
-  const keep = lastFailMsg; let r = null, miss = false, msg = '';
-  try { r = await call('my_schedule', {}, { quiet: true }); }
-  catch (e) {
-    if (e && (e.message === 'AUTH' || /^NOT_/.test(e.message))) return;
-    msg = (e && e.message === 'NET' && lastFailMsg) || '請檢查網路，再按「重新載入」。';
-    if (e && e.message === 'NET') { try { const pr = await sb.rpc('my_schedule', {}); miss = !!(pr.error && pr.error.code === 'PGRST202'); } catch (e2) { /* 探不到就當一般連線失敗 */ } }
-  }
-  lastFailMsg = keep;
+  if (SCHED.r) { schedTopRender(); slot.innerHTML = schedCardHtml(SCHED.r, SCHED.open); return SCHED.r; }
+  const r = await schedPrime(my), msg = SCHED.err || '請檢查網路，再按「重新載入」。';
   if (my !== S.rt || $('home-sched') !== slot) return;   // 已經換頁，不蓋掉新的一頁
-  if (miss) { slot.remove(); return; }
   if (!r) { slot.innerHTML = schedErrHtml(msg); return; }
   if (r.ok === false) { slot.innerHTML = schedErrHtml(errText(r)); return; }
   if (r.today == null) { slot.remove(); return; }   // 後端還沒多回 today：整張卡不畫
-  SCHED.r = r; SCHED.open = false; slot.innerHTML = schedCardHtml(r, false);
+  slot.innerHTML = schedCardHtml(r, SCHED.open);
 }
 ACT.schedMore = () => { const slot = $('home-sched'); if (!slot || !SCHED.r) return; SCHED.open = !SCHED.open; slot.innerHTML = schedCardHtml(SCHED.r, SCHED.open); };
 ACT.schedRetry = () => { homeSched(S.rt); };

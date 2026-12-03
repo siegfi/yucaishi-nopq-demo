@@ -47,8 +47,21 @@ async function dataVersion() {
 }
 async function viewScore() {
   setTab('score'); view(loading); const my = S.rt; let h;
-  try { h = (await Promise.all([call('me_home'), ldReady()]))[0]; } catch (e) { return; }
+  try { h = await call('me_home'); } catch (e) { return; }
   if (!h.ok || my !== S.rt) return; S.home = h;
+  if (S.scoreJump === 'wish' && !normScores(h.journey)) {
+    view('<section class="card" id="sc-wish"><h2>我的志願</h2><div id="sc-wish-body" class="muted">正在讀你的志願…</div></section>');
+    return viewWish();
+  }
+  try { await ldReady(); } catch (e) {
+    if (S.scoreJump === 'wish') {
+      return new Promise((resolve) => setTimeout(resolve, 0)).then(() => {
+        view('<section class="card" id="sc-wish"><h2>我的志願</h2><div id="sc-wish-body" class="muted">正在讀你的志願…</div></section>');
+        return viewWish();
+      });
+    }
+    return;
+  }
   if (!(await ensureAck()) || my !== S.rt) return;
   if (typeof CAAC_DEPTS === 'undefined' || typeof predictCrossYear !== 'function') {
     view('<div class="card"><h2>落點資料沒有載入</h2><p class="muted">這一頁要用到 116 學年的校系資料。請重新整理；還是不行就聯絡育才仕。</p></div>'); return;
@@ -73,7 +86,7 @@ function scMount() {
   // 2026-12-01 落點第一期：115 規定獨立背景載入，漏檔不影響主頁。
   if (!S.scr115) { S.scr115 = 'loading'; ldScript('caac_115_screen.js?v=20261201').then(() => { S.scr115 = 'ok'; if (S.sc && Object.keys(S.sc.hist || {}).length) Object.keys(S.sc.hist).forEach((id) => scRepaintRow(id)); }).catch(() => { S.scr115 = 'fail'; console.warn('caac_115_screen.js 載入失敗'); }); }
   const fromLine = sc.from ? `<div class="hint" style="margin:0 0 10px">你正在改第 ${esc(sc.from.seq)} 版（${esc(mdOf(sc.from.at))}）。再存就是新的一版，原本那一版不會被蓋掉。 <button type="button" class="linkbtn" data-act="scFresh">改成從我存的成績重排</button></div>` : '';
-  view(`${subTabsHtml('new')}${fromLine}<div class="card"><h2>你的成績</h2>
+  view(`<div class="card choose-search"><h2>選系</h2><div class="yearline small"><b>校系、名額照 ${OPEN_YEAR} 學年簡章；落點拿 ${typeof BASIS_YEAR !== 'undefined' ? esc(BASIS_YEAR) : '115'} 學年（去年）各系第一階段實際通過的分數來比。</b>116 年的五標還沒公布，檢定先用 ${SCORE_YEAR} 年的五標估。</div>${discShortHtml()}<label for="sc-q">找校名或系名</label><input type="text" id="sc-q" data-in="q" placeholder="例如：資訊、臺大" autocomplete="off" value="${esc(sc.q)}"></div><section class="card" id="sc-wish"><h2>我的志願</h2><div id="sc-wish-body" class="muted">正在讀你的志願…</div></section>${fromLine}<div class="card choose-section" id="choose-score"><h2>你的成績</h2>
     <p class="muted" style="margin:0 0 8px">學測級分。填幾科算幾科，填了就會馬上算。</p>
     <p class="muted small" style="margin:0 0 8px">申請入學篩選看的是學測（有些系另看英聽或術科），不看分科測驗，分科成績這裡不用填。</p>
     <div class="scgrid">${SUBJECTS.map((k) => `<div><label for="sc_${k}">${SUBJ_NAME[k]}</label><select id="sc_${k}" data-in="score" data-k="${k}">${opts}</select><div class="band" id="bh_${k}"></div></div>`).join('')}
@@ -86,19 +99,18 @@ function scMount() {
   <div id="sc-res" class="hidden">
     <div class="card"><div class="small muted">你的位置</div><div class="posline" id="sc-pos"></div></div>
     <div class="teach" id="sc-teach"></div>
-    <div class="card"><h2>想念哪些學群？</h2><p class="muted small" style="margin:0 0 6px">建議集中在 2 個學群方向，最多不要超過 3 個。括號是你過得了第一階段的系數。</p><div id="sc-groups"></div><div id="sc-gwarn"></div></div>
+    <details class="card"><summary>想念哪些學群？</summary><p class="muted small" style="margin:6px 0">建議集中在 2 個學群方向，最多不要超過 3 個。括號是你過得了第一階段的系數。</p><div id="sc-groups"></div><div id="sc-gwarn"></div></details>
     <div class="card"><h2>有沒有不想被看的科目？</h2><p class="muted small" style="margin:0 0 6px">勾了哪一科，清單就只留第一階段不篩、檢定不看、二階也不採計那一科的系。可以跟學群、學校一起用。後面的數字是勾了之後還剩幾系。</p><div id="sc-avoid"></div></div>
     <div class="card"><h2>想去哪些學校？</h2><p class="muted small" style="margin:0 0 6px">先選地區，下面只列你選的學群裡、過得了第一階段的學校。不選就是全部。</p>
       <label class="f">地區</label><div id="sc-regions"></div>
       <label class="f">學校</label><div id="sc-schools"></div>
-      <label class="f" for="sc-q">直接找校名或系名</label><input type="text" id="sc-q" data-in="q" placeholder="例如：資訊、臺大" autocomplete="off" value="${esc(sc.q)}"></div>
+      </div>
     <div class="card"><div class="ztabs" id="sc-zones" role="tablist" aria-label="保底、正常、夢幻"></div><div class="small muted" id="sc-zinfo" style="margin-bottom:4px"></div><div id="sc-list" role="tabpanel"></div></div>
-    <details class="card" id="sc-nofill"><summary id="sc-nofill-sum"></summary><div id="sc-nofill-body"></div></details>
   </div>
-  <div id="sc-sel" class="selwrap"></div>`);
+  <div id="sc-sel" class="selwrap"></div><details class="card choose-history" id="choose-history"><summary>以前存的版本</summary><div id="choose-history-body"></div></details><details class="card" id="choose-assess"><summary>落點評估</summary><div id="choose-assess-body"></div></details><details class="card" id="sc-nofill" open><summary id="sc-nofill-sum"></summary><div id="sc-nofill-body"></div></details>`);
   SUBJECTS.forEach((k) => { $('sc_' + k).value = sc.scores[k] != null ? String(sc.scores[k]) : ''; });
   $('sc_listen').value = sc.listen || '';
-  scRecalc();
+  scRecalc(); scChooseInit(); viewWish();
 }
 // 篩出通過第一階段的系，並照 xuece.html 的順序判落點：有跨年精算的 verdict 就用它，否則用 classify
 // 2026-11-12 落點引擎改法（luodian-analysis/OUTPUTS/07_落點引擎改法設計_v0.2.md ④）：classify 會多回 code:'na'＝沒有去年通過分數、不給字。
@@ -227,13 +239,13 @@ function nofillHtml(items) {
 function histEmpty(h) { return !h || (!h.quota && !h.passStandard && !h.passCombo && !h.passTotal); }
 function histScreen(d) { return typeof CAAC_115_SCREEN === 'undefined' || !d.match115 ? null : CAAC_115_SCREEN[d.match115]; }
 function histFilter(m, c) {
-  const a = SUBJECTS.filter((k) => m && m[k]).map((k) => `${SUBJ_ABBR[k]}×${m[k]}`);
-  if (c && (c.subjs || []).length) a.push(`${c.subjs.map((k) => SUBJ_ABBR[k]).join('+')}×${c.mult}`);
+  const a = SUBJECTS.filter((k) => m && m[k]).map((k) => `${SUBJ_ABBR[k]}：名額 ${m[k]} 倍`);
+  if (c && (c.subjs || []).length) a.push(`${c.subjs.map((k) => SUBJ_ABBR[k]).join('+')} 相加：名額 ${c.mult} 倍`);
   return a.length ? a.join('<br>') : (m || c ? '只看檢定' : '沒有資料');
 }
 function histPass(h) {
-  if (!h) return '沒有資料'; const a = SUBJECTS.filter((k) => h.passStandard && (h.passStandard[k] != null || (k === 'sci' && h.passStandard.nat != null))).map((k) => `${SUBJ_ABBR[k]} ${h.passStandard[k] != null ? h.passStandard[k] : h.passStandard.nat}`);
-  (h.passCombo || []).forEach((x) => a.push(`${(x.subjects || []).map((k) => k === 'math' ? '數學' : SUBJ_ABBR[k === 'nat' ? 'sci' : k] || k).join('+')} ${x.threshold}`)); if (h.passTotal != null) a.push(`總和 ${h.passTotal}`);
+  if (!h) return '沒有資料'; const a = SUBJECTS.filter((k) => h.passStandard && (h.passStandard[k] != null || (k === 'sci' && h.passStandard.nat != null))).map((k) => `${SUBJ_ABBR[k]} ${h.passStandard[k] != null ? h.passStandard[k] : h.passStandard.nat} 級分（滿分 15）`);
+  (h.passCombo || []).forEach((x) => { const n = (x.subjects || []).length, cn = ['', '一', '兩', '三', '四', '五'][n] || n; a.push(`${(x.subjects || []).map((k) => k === 'math' ? '數學' : SUBJ_ABBR[k === 'nat' ? 'sci' : k] || k).join('+')} ${cn}科相加 ${x.threshold}（滿分 ${15 * n}）`); }); if (h.passTotal != null) a.push(`加權總分 ${h.passTotal}（各採計科目加權後相加）`);
   return a.length ? a.join('<br>') : '沒有資料';
 }
 function histStudent115(h) {
@@ -242,22 +254,36 @@ function histStudent115(h) {
 }
 function histModel(d) { const hs = typeof CAAC_HISTORY === 'undefined' ? {} : (CAAC_HISTORY[d.id] || {}), h115 = hs[115] || hs['115'], screen = histScreen(d); return { hs, h115, screen, empty: { 113: histEmpty(hs[113] || hs['113']), 114: histEmpty(hs[114] || hs['114']), 115: histEmpty(h115) && !screen } }; }
 function histHtml(d) {
-  const x = histModel(d), years = [113, 114, 115, 116], rows = [['名額', (y) => { const h = x.hs[y] || x.hs[String(y)]; return y === 115 ? ((x.h115 && x.h115.quota) || (x.screen && x.screen.q) || '沒有資料') : y === 116 ? d.quota : (h && h.quota) || '沒有資料'; }], ['第一階段篩什麼', (y) => y === 115 ? (x.screen ? histFilter(x.screen.m, x.screen.c) : '沒有資料') : y === 116 ? histFilter(d.mults, d.combined) : '—'], ['實際通過分數', (y) => y === 116 ? '還沒有' : histPass(x.hs[y] || x.hs[String(y)])], ['你放到那一年大約', (y) => y === 115 ? histStudent115(x.h115) : '—']];
-  const tr = rows.map((row, ri) => `<tr><th>${row[0]}</th>${years.map((y) => x.empty[y] ? (ri ? '' : `<td rowspan="4">這一年沒有資料</td>`) : `<td>${row[1](y)}</td>`).join('')}</tr>`).join('');
-  return `<table class="dhist-table"><caption>${d.changed ? '<span class="pill">今年標準有變</span>' : ''}</caption><thead><tr><th></th>${years.map((y) => `<th>${y === 116 ? '116（今年簡章）' : y}</th>`).join('')}</tr></thead><tbody>${tr}</tbody></table><p class="small muted">113、114 核對中。通過分數是各系第一階段篩選的最低級分；116 要等今年篩選結果出來才有。</p>`;
+  const x = histModel(d), years = [116, 115, 114, 113], rows = [['名額', (y) => { const h = x.hs[y] || x.hs[String(y)]; return y === 115 ? ((x.h115 && x.h115.quota) || (x.screen && x.screen.q) || '沒有資料') : y === 116 ? d.quota : (h && h.quota) || '沒有資料'; }], ['第一階段篩什麼', (y) => y === 115 ? (x.screen ? histFilter(x.screen.m, x.screen.c) : '沒有資料') : y === 116 ? histFilter(d.mults, d.combined) : '—'], ['實際通過分數', (y) => y === 116 ? '還沒有' : histPass(x.hs[y] || x.hs[String(y)])], ['你放到那一年大約', (y) => y === 115 ? histStudent115(x.h115) : '—']];
+  const tr = rows.map((row, ri) => `<tr><th>${row[0]}</th>${years.map((y) => x.empty[y] ? (ri ? '' : `<td data-year="${y}" rowspan="4">這一年沒有資料</td>`) : `<td data-year="${y}" data-f="${esc(row[0])}">${row[1](y)}</td>`).join('')}</tr>`).join('');
+  return `<p class="hist-warn">門檻每年會變，這張表只能參考，不保證錄取；正式規定看 116 簡章。</p><table class="dhist-table"><caption>${d.changed ? '<span class="pill">今年標準有變</span>' : ''}</caption><thead><tr><th></th>${years.map((y) => `<th>${y === 116 ? '116（今年簡章）' : y}</th>`).join('')}</tr></thead><tbody>${tr}</tbody></table><p class="small muted">「名額 3 倍」是照那一科（或幾科相加）的級分由高到低排，留下大約名額 3 倍的人進第二階段。113、114 核對中。通過分數是各系第一階段篩選的最低級分；116 要等今年篩選結果出來才有。</p>`;
 }
 function rowHtml(r) {
   const d = r.d, on = S.sc.sel.includes(d.id), open = !!S.sc.intro[d.id], hist = !!S.sc.hist[d.id];
   return `<div class="drow-w" data-row="${esc(d.id)}"><label class="drow${S.sc.sel.length >= 6 && !on ? ' full' : ''}"><input type="checkbox" data-in="pick" data-id="${esc(d.id)}" ${on ? 'checked' : ''} aria-label="選 ${esc(d.school + ' ' + d.dept)}">
-    <span class="dmain"><b>${esc(d.school)} ${esc(d.dept)}</b> <span class="lp ${zCls(r.code)}">${esc(rowName(r))}</span><span class="muted small" style="display:block">${esc(s2Line(d.stage2))}</span></span></label>
+    <span class="dmain"><b>${esc(d.school)} ${esc(d.dept)}</b> ${r.code === NA ? `<span class="small muted">（${esc(r.label || '沒有去年資料')}）</span>` : `<span class="lp ${zCls(r.code)}">${esc(rowName(r))}</span>`}<span class="muted small" style="display:block">${esc(s2Line(d.stage2))}</span></span></label>
     <button type="button" class="btn sm ghost introbtn" data-act="intro" data-id="${esc(d.id)}" aria-expanded="${open}">這系在做什麼</button><button type="button" class="btn sm ghost histbtn" data-act="hist" data-id="${esc(d.id)}" aria-expanded="${hist}">歷年門檻</button>
     ${open ? `<div class="dintro">${introHtml(d)}</div>` : ''}${hist ? `<div class="dhist">${histHtml(d)}</div>` : ''}</div>`;
 }
-// 「這系在做什麼」（設計稿 §4.1，B3 預設）：只用專案裡已有、查得到出處的資料；外部科系介紹要先查證、owner 點頭才接（L6a）
+
+function scScoreJump() {
+  const to = S.scoreJump, id = to === 'history' ? 'choose-history' : to === 'assess' ? 'choose-assess' : to === 'wish' ? 'sc-wish' : '';
+  if (!id) return; S.scoreJump = ''; const el = $(id); if (!el) return;
+  if (el.tagName === 'DETAILS') { el.open = true; scChooseLoad(to); } else if (to === 'wish') viewWish();
+  setTimeout(() => el.scrollIntoView({ block: 'start' }), 0);
+}
+function scChooseLoad(which) { return which === 'history' ? viewScoreHistory() : which === 'assess' ? viewScoreAssess() : viewWish(); }
+function scChooseInit() {
+  [['history', 'choose-history'], ['assess', 'choose-assess']].forEach(([which, id]) => {
+    const el = $(id); if (el) el.addEventListener('toggle', () => { if (el.open) scChooseLoad(which); });
+  });
+  scScoreJump();
+}
+// 「這系在做什麼」（設計稿 §4.1，B3 預設）：owner 12-01 20:17 已點頭，AI 讀系網後重寫並附來源連結。
 function introHtml(d) {
   const info = S.dinfo && S.dinfo.items[codeOf(d.id)];
   if (!S.dinfo || info === undefined) return '<span class="muted small"><span class="spin"></span>載入中…</span>';
-  return NG.renderDeptIntro(NG.deptIntroLines(d, info, S.dinfo.has116), mdOf) + NG.renderStar(info && info.star);   // 2026-11-12 繁星：核准且一對一的對應才有
+  return NG.renderDeptIntro(NG.deptIntroLines(d, info, S.dinfo.has116), mdOf, NG.renderStar(info && info.star));   // 2026-11-12 繁星：核准且一對一的對應才有
 }
 // 一次查一批系的分則連結、老師一句話、116 簡章欄位（快取在 S.dinfo；查不到的系記成 null）
 async function deptInfo(codes) {
@@ -294,21 +320,22 @@ function scFilterPills() {
 }
 function scRender() {
   const sc = S.sc, fr = filteredRows(), cnt = { safe: 0, reach: 0, dream: 0, na: 0 };
+  if (sc.zone === NA) sc.zone = 'safe';
   fr.forEach((r) => { cnt[r.code]++; });
   $('sc-teach').innerHTML = `<b>小提醒</b><p>${esc(teacherLine(fr, cnt))}</p>`;
-  // 「沒有去年資料」那格只在有這種系（或正停在那格）時出現；舊引擎沒有 'na'，畫面跟原本一樣三格
-  const zones = cnt.na || sc.zone === NA ? ZONES.concat(NA) : ZONES;
+  const zones = ZONES;
   // 按鈕的名字不靠裡面那顆一個字的色塊（讀屏與無障礙樹會把它丟掉，只剩數字）：aria-label 寫完整字
   $('sc-zones').innerHTML = zones.map((z) => `<button type="button" role="tab" aria-selected="${sc.zone === z}" aria-controls="sc-list" aria-label="${zName(z)} ${cnt[z]} 系" class="ztab ${sc.zone === z ? 'on' : ''}" data-act="zone" data-z="${z}"><span class="lp ${zCls(z)}">${zName(z)}</span> ${cnt[z]}</button>`).join('');
   const nf = filteredRows(false, sc.nofill || []);
-  $('sc-zinfo').textContent = `通過第一階段檢定：${fr.length} 系（保底 ${cnt.safe}／正常 ${cnt.reach}／夢幻 ${cnt.dream}${cnt.na ? '／沒有去年資料 ' + cnt.na : ''}）${nf.length ? `　另有 ${nf.length} 系今年不能填，列在清單最下面。` : ''}`;
+  $('sc-zinfo').textContent = `通過第一階段檢定：${fr.length} 系（保底 ${cnt.safe}／正常 ${cnt.reach}／夢幻 ${cnt.dream}）${nf.length ? `　另有 ${nf.length} 系今年不能填，列在清單最下面。` : ''}`;
   $('sc-nofill').classList.toggle('hidden', !nf.length);
   if (nf.length) { $('sc-nofill-sum').textContent = `今年你不能填的系：${nf.length} 系（暫估）`; $('sc-nofill-body').innerHTML = nofillHtml(nf); }
-  if (sc.autoZone) { sc.autoZone = false; if (!cnt[sc.zone]) { const z = zones.find((k) => cnt[k]); if (z) { sc.zone = z; return scRender(); } } }
-  const list = fr.filter((r) => r.code === sc.zone), n = sc.shown[sc.zone] || 40;
+  if (sc.autoZone) { sc.autoZone = false; if (!cnt[sc.zone]) { const z = ZONES.find((k) => cnt[k]); if (z) { sc.zone = z; return scRender(); } } }
+  const mainList = fr.filter((r) => r.code === sc.zone), naList = fr.filter((r) => r.code === NA), list = mainList.concat(naList), n = sc.shown[sc.zone] || 40;
+  const naHint = naList.length ? `<div class="hint na-sep">下面這幾系去年沒有第一階段通過分數，分不出保底、正常、夢幻，你已經過了它們的檢定。${naList.some((r) => r.label === '過檢定就進二階') ? '<br>標「過檢定就進二階」的系第一階段不篩人，過了檢定就進第二階段。' : ''}${naList.some((r) => r.label === '資料待校') ? '<br>標「資料待校」的系去年的通過分數還在核對。' : ''}</div>` : '';
   if (!scNarrowed()) { $('sc-list').innerHTML = '<div class="hint">先選學群或學校。</div>'; return; }
-  $('sc-list').innerHTML = (sc.zone === NA && list.length ? `<div class="hint">這些系去年沒有第一階段通過分數可以比，所以分不出保底、正常、夢幻。你已經過了它們的檢定。${list.some((r) => r.label === '過檢定就進二階') ? '<br>標「過檢定就進二階」的系第一階段不篩人，過了檢定就進第二階段。' : ''}${list.some((r) => r.label === '資料待校') ? '<br>標「資料待校」的系去年的通過分數還在核對。' : ''}</div>` : '')
-    + (list.length ? list.slice(0, n).map(rowHtml).join('') : `<div class="muted">這個範圍裡沒有「${zName(sc.zone)}」的系。</div>`)
+  $('sc-list').innerHTML = (mainList.length ? '' : `<div class="muted">這個範圍裡沒有「${zName(sc.zone)}」的系。</div>`)
+    + (list.length ? list.slice(0, n).map((r, i) => `${r.code === NA && (!i || list[i - 1].code !== NA) ? naHint : ''}${rowHtml(r)}`).join('') : '')
     + (list.length > n ? `<div style="margin-top:8px"><button type="button" class="btn ghost sm" data-act="more">再看 ${Math.min(40, list.length - n)} 個（還有 ${list.length - n} 個）</button></div>` : '');
 }
 function scRecalc() {
@@ -382,7 +409,7 @@ function mixLine(sc) {
   sc.sel.forEach((id) => { const r = sc.byId.get(id); c[r ? r.code : 'none']++; });
   const part = (k) => `${LPN[k]} ${c[k]}${c[k] === 2 ? ' ✓' : ''}`;
   const ok = c.dream === 2 && c.reach === 2 && c.safe === 2;
-  return `<div class="small" style="margin-bottom:6px">${part('dream')}｜${part('reach')}｜${part('safe')}${c.na ? `｜沒有去年資料 ${c.na}` : ''}${c.none ? `｜現在成績不在清單 ${c.none}` : ''}　<span class="muted">${ok ? '剛好 2／2／2，很平衡。' : '建議 2 個夢幻、2 個正常、2 個保底。'}</span></div>`;
+  return `<div class="small" style="margin-bottom:6px">${part('dream')}｜${part('reach')}｜${part('safe')}${c.none ? `｜現在成績不在清單 ${c.none}` : ''}　<span class="muted">${ok ? '剛好 2／2／2，很平衡。' : '建議 2 個夢幻、2 個正常、2 個保底。'}</span></div>`;
 }
 // 選滿六個時，清單上還沒勾的系標「已滿 6 個」（勾選框變灰；硬點會打開面板，不是真的鎖住）
 function markFull() {
@@ -435,8 +462,8 @@ function renderSel() {
   const acts = `<button type="button" class="btn ghost" data-act="saveVer" ${hasScore && n ? '' : 'disabled title="先填成績才能存成一版"'}>存成一版</button><button type="button" class="btn" data-act="saveWish" ${n ? '' : 'disabled'}>存成志願</button>`;
   const fullLine = sc.fullMsg ? '<div class="issue small" style="margin:0 0 6px">已經六個了，先拿掉一個再選。</div>' : '';
   if (!selMobile()) {   // 寬螢幕：固定浮在畫面底部（11-13 第 28 條），已選的系直接列成摘要；展開是六格（調順序、刪除、這系看什麼）
-    box.innerHTML = `<div class="selbar${sc.bump ? ' bump' : ''}">${sc.panel ? `<div class="selpanel">${fullLine}${selSlotsHtml(sc)}${selUndoHtml(sc)}${selNoteHtml()}</div>` : selUndoHtml(sc)}
-      <div class="selhead"><b>已選 ${n}／6</b>${mixLine(sc)}</div>${selSumHtml(sc)}${groupWarnHtml(ng, '勾的系橫跨')}
+    box.innerHTML = sc.mini ? `<div class="selbar mini${sc.bump ? ' bump' : ''}"><div class="selhead"><b>已選 ${n}／6</b><button type="button" class="btn ghost sm" data-act="selMini" aria-expanded="false">展開</button></div></div>` : `<div class="selbar${sc.bump ? ' bump' : ''}">${sc.panel ? `<div class="selpanel">${fullLine}${selSlotsHtml(sc)}${selUndoHtml(sc)}${selNoteHtml()}</div>` : selUndoHtml(sc)}
+      <div class="selhead"><span class="row"><b>已選 ${n}／6</b><button type="button" class="btn ghost sm" data-act="selMini" aria-expanded="true">縮成一行</button></span>${mixLine(sc)}</div>${selSumHtml(sc)}${groupWarnHtml(ng, '勾的系橫跨')}
       <div class="row spread" style="margin-top:6px"><span class="row"><button type="button" class="btn ghost sm" data-act="selPanel" aria-expanded="${!!sc.panel}">${sc.panel ? '收起' : '調整順序、看這系看什麼'}</button>${sc.panel ? '' : '<span class="muted small">參考用，不是錄取保證（<button type="button" class="linkbtn" data-act="discFull">完整說明</button>）</span>'}</span><span class="row">${acts}</span></div></div>`;
     selBodyFlags(false, false); selWide(box, true); sc.bump = false; return;
   }
@@ -467,6 +494,7 @@ window.addEventListener('popstate', () => { if (S.sc && S.sc.panel && S.sc.panel
 window.addEventListener('hashchange', () => { selBodyFlags(false, false); if (S.sc) { S.sc.panel = false; S.sc.panelPushed = false; S.sc.fullMsg = false; } });
 selMq.addEventListener('change', () => { if (S.sc && $('sc-sel')) renderSel(); });
 ACT.selPanel = () => { const sc = S.sc; sc.panel = !sc.panel; if (!sc.panel) sc.fullMsg = false; renderSel(); };
+ACT.selMini = () => { const sc = S.sc; sc.mini = !sc.mini; if (sc.mini) sc.panel = false; renderSel(); };
 ACT.selOpen = () => selOpen();
 ACT.selClose = () => selClose();
 const selCheck = (id, on) => document.querySelectorAll('input[data-in="pick"]').forEach((cb) => { if (cb.dataset.id === id) cb.checked = on; });
@@ -532,6 +560,6 @@ ACT.saveWish = async (el) => {
     const r = await call('new_to_wishlist', { p: Object.assign(p, { overrideNote: ok.note || null, disclaimerVersion: DISCLAIMER_VERSION }) });
     if (!r.ok) return;
     sc.from = { seq: r.seq, at: new Date().toISOString() };
-    toast(r.reused ? `志願存好了（就是第 ${r.seq} 版）。` : `志願存好了，這次的選擇也留成第 ${r.seq} 版。`); location.hash = '#/wish';
+    toast(r.reused ? `志願存好了（就是第 ${r.seq} 版）。` : `志願存好了，這次的選擇也留成第 ${r.seq} 版。`); location.hash = '#/score?to=wish';
   } finally { el.disabled = false; }
 };

@@ -26,7 +26,7 @@ function dpHidNoteTake(code) {
   } catch (e) { return []; }
 }
 async function viewDept(code) {
-  setTab('need'); const my = S.rt; DP.hidNotes = dpHidNoteTake(code);
+  setTab('deliver'); const my = S.rt; DP.hidNotes = dpHidNoteTake(code);
   view(`<div class="center muted" data-loading="1"><span class="spin"></span><span class="ld-msg">${esc(dpW().st3Loading)}</span></div>`);
   Object.assign(DP, { code, r: null, msg: {}, askOpen: false, copyOpen: false, copySel: null, hideReply: false, cited: null });
   const r = await call('my_dept_picks', { p_dept_code: code }, { quiet: true }).catch(() => null);
@@ -80,12 +80,12 @@ function dpWriteHtml(d, off) {
   const li = (x) => {
     const name = x.code > 'Q' ? x.code + ' ' + (x.name || '') : NG.offName(off, x.code);
     const sp = x.docId ? stepOf(x.state) : null, st = sp ? sp[0] : W.miNotStarted;   // 2026-11-25 第 1 批 N10-13、N04-04：跟撰寫NOPQ 同一套狀態字與按鈕字（原：後端 stateLabel＋一律〔繼續寫〕）
-    const btn = x.docId ? `<a class="btn sm ghost" href="#/doc/${esc(x.docId)}">${esc(sp[1])}</a>`
+    const btn = x.docId ? `${x.state === 'finalized' ? `<button type="button" class="btn sm" data-act="dlvCopy" data-id="${esc(x.docId)}">複製全文</button>` : ''}<a class="btn sm ghost" href="#/doc/${esc(x.docId)}">${esc(sp[1])}</a>`
       : x.code > 'Q' ? `<button type="button" class="btn sm" data-act="openExtra" data-dept="${esc(d.deptCode)}" data-code="${esc(x.code)}">${esc(W.startWrite)}</button>`
       : `<a class="btn sm ghost" href="#/write">${esc(W.startWrite)}</a>`;
-    return `<li class="drow"><span><b>${esc(name)}</b>${x.code === 'N' || x.code === 'O' ? ` <span class="muted small">${esc(W.miShared)}</span>` : ''}${sp && sp[2] ? `<div class="muted small">${esc(sp[2])}</div>` : ''}</span><span class="pill">${esc(st)}</span>${btn}</li>`;
+    return `<li class="drow"><span><b>${esc(name)}</b>${x.code === 'N' || x.code === 'O' ? ` <span class="muted small">${esc(W.miShared)}</span>` : ''}${sp && sp[2] ? `<div class="muted small">${esc(sp[2])}</div>` : ''}</span><span class="pill">${esc(st)}</span><span class="row">${btn}</span></li>`;
   };
-  return `<div class="card dpwrite"><h3>${esc(W.zWrite)}</h3><ul class="plain">${items.map(li).join('')}</ul></div>`;
+  return `<div class="card dpwrite"><h3>${esc(W.zWrite)}</h3><ul class="plain">${items.map(li).join('')}</ul>${items.some((x) => x.state === 'finalized') ? `<p class="muted small" style="margin:6px 0 0">${esc(COPY_NOTE)}</p>` : ''}</div>`;
 }
 // ── 畫面③：從學習歷程檔案挑的 ──
 function dpPickHtml(r, d, off) {

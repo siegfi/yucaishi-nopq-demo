@@ -106,10 +106,9 @@ function parseBlock() {
   return `<div class="card active"><h2>檔案還沒整理</h2><p style="margin:0 0 8px">${esc(m.parseMsg || '你丟了學習歷程的檔案，按下面的按鈕整理一下，找出你做過的事。')}</p>
     <div class="row"><button type="button" class="btn" data-act="runParse" ${m.mats.length ? '' : 'disabled'}>整理我的檔案</button><a class="btn ghost" href="#/write">先不用，往下寫</a></div></div>`;
 }
+// 2026-12-02 第 26 版 三-5b：課只留在頂欄「上課」頁，學習歷程頁不再列（owner 12-02「全部照推薦」）
 function lessonsCard() {
-  const ls = (S.home || {}).lessons || []; if (!ls.length) return '';
-  return `<details class="card"><summary>老師排的課（${ls.length}）</summary>${ls.map((l) => { const url = safeUrl(l.externalUrl);
-    return `<div class="doc-row"><div class="dmain"><b>${esc(l.title)}</b> <span class="pill">${esc(FMT[l.format] || l.format || '')}</span><div class="muted small">${esc(when(l.scheduledAt))}</div>${url ? `<div class="small"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">老師的連結</a></div>` : ''}</div></div>`; }).join('')}</details>`;
+  return '';
 }
 function renderMine() {
   if (location.hash !== '#/mine' || !S.mine) return;
@@ -291,10 +290,12 @@ function invNorm(r) {   // 後端回傳可能是 items 陣列（每筆帶 kind�
     const rv = it.review || it.lastReview || null;
     return { id: it.id || it.fileAssetId, name: it.title || it.fileName || '（沒有標題）', fileName: it.fileName || '', kind: it.kind || it.inventoryKind || null, self: !!(it.selfWritten),
       preview: it.preview || it.textPreview || it.text || '', type: it.nopqType || '', at: it.createdAt || '', canSubmit: it.canSubmit,
-      canEdit: it.canEdit, canHide: it.canHide, canWithdraw: it.canWithdraw, submittedDocId: it.submittedDocId || null, replaces: it.replaces || null,
+      canEdit: it.canEdit, canHide: it.canHide, canWithdraw: it.canWithdraw, submittedDocId: it.submittedDocId || null, replaces: it.replaces || null, hasOriginal: !!it.hasOriginal,
       code: it.itemCode || null, codeBy: it.itemCodeBy || null,   // 11-21 第三步（28v）：代碼（空＝還沒標代碼）、誰標的   // 28m（沒有＝undefined，新按鈕不出現）
       edited: it.editedAfterSubmit,   // 28o（11-13 第 34 條）：交給老師後又改過；沒有 28o＝undefined，等老師看時照舊只能收回
-      rv: rv ? { status: rv.status, note: rv.teacherNote || rv.note || '', round: rv.round } : it.reviewStatus ? { status: it.reviewStatus, note: it.teacherNote || '', round: it.reviewRound } : null };
+      rv: rv ? { status: rv.status, note: rv.teacherNote || rv.note || '', round: rv.round } : it.reviewStatus ? { status: it.reviewStatus, note: it.teacherNote || '', round: it.reviewRound } : null,
+      prevReview: it.prevReview ? { status: it.prevReview.status, note: it.prevReview.teacherNote || '', round: it.prevReview.round } : null,
+      lastReview: it.lastReview ? { status: it.lastReview.status, note: it.lastReview.teacherNote || '', round: it.lastReview.round } : null };
   };
   const push = (it) => { const x = one(it); (out[x.kind] || out._none).push(x); };
   if (Array.isArray(r.items)) r.items.forEach(push);
@@ -335,14 +336,14 @@ function invItem(it, kd) {
   const ed = m.invEdit && m.invEdit.id === it.id ? m.invEdit : null, sw = m.invSwap && m.invSwap.id === it.id ? m.invSwap : null;
   const canSwap = it.canHide || (has28o && it.canWithdraw), step = invStep(it, kd);
   const acts = has28m ? `<div class="row" style="margin-top:6px"><button type="button" class="btn sm ${rv && rv.status === 'pending' && has28o ? '' : 'ghost'}" data-act="invEdit" data-id="${esc(it.id)}">${it.canEdit || it.submittedDocId ? '改' : '看全文'}</button>
-      ${canSwap ? `<button type="button" class="btn sm ghost" data-act="invSwapOpen" data-id="${esc(it.id)}">換一份</button>` : ''}${it.canHide ? `<button type="button" class="btn sm ghost" data-act="invHide" data-id="${esc(it.id)}">收起來</button>` : ''}
+      ${canSwap ? `<button type="button" class="btn sm ghost" data-act="invSwapOpen" data-id="${esc(it.id)}">換一份</button>` : ''}${it.hasOriginal ? `<button type="button" class="btn sm ghost" data-act="invOriginal" data-id="${esc(it.id)}">看原檔</button><!-- 暫定字 -->` : ''}${it.canHide ? `<button type="button" class="btn sm ghost" data-act="invHide" data-id="${esc(it.id)}">收起來</button>` : ''}
       ${it.canWithdraw ? `<button type="button" class="btn sm warn" data-act="invWithdraw" data-id="${esc(it.id)}">收回</button>` : ''}</div>` : '';
   const hint = has28m ? (it.submittedDocId && !it.canWithdraw ? '這份稿已經放進「撰寫NOPQ」的那一篇，內容請到「撰寫NOPQ」改那一篇；這裡可以改標題、換一份或收起來。' : rv ? (has28o && REV_HINT_O[rv.status]) || REV_HINT[rv.status] || '' : '') : '';
   const prev = String(it.preview || '');
   return `<div class="pt invitem" id="inv-it-${esc(it.id)}"><div class="row spread"><b>${esc(it.name)}</b><span><span class="pill ${step[1]}">${esc(step[0])}</span>${it.edited ? '<span class="pill warn">交出後又改過</span>' : ''}</span></div>
     <div class="muted small">${esc(srcName(it))}${it.type ? '｜' + esc(it.type) : ''}${it.at ? '｜' + esc(mdOf(it.at)) + ' 放進來' : ''}</div>
     ${prev ? `<div class="small invsumm"><span class="muted">摘要：</span>${esc(prev.replace(/\s+/g, ' ').slice(0, 120))}${prev.length > 120 ? '…' : ''}</div>` : '<div class="small" style="color:var(--warn)">這一份沒有讀到文字。要系統幫你整理的話，請另外貼文字。</div>'}
-    ${it.replaces ? '<div class="muted small">這份是換上來的新的一份（舊的在最下面「收起來的」）。</div>' : ''}
+    ${it.replaces ? '<div class="muted small">這份是換上來的新的一份（舊的在最下面「收起來的」）。</div>' : ''}${it.prevReview ? `<div class="muted small">上一份最後一輪：${esc(REV_TEXT[it.prevReview.status] || it.prevReview.status)}${it.prevReview.note ? '｜老師：' + esc(it.prevReview.note) : ''}</div><!-- 暫定字 -->` : ''}
     ${rv && rv.note ? `<div class="cm">老師：${esc(rv.note)}</div>` : ''}${hint ? `<div class="muted small" style="margin-top:4px">${esc(hint)}</div>` : ''}${invSaveHint(it, kd)}
     ${acts}${ed ? invEditHtml(it, ed) : ''}${sw ? invSwapHtml(it, kd, sw) : ''}
     ${canRev ? `<div style="margin-top:6px"><button type="button" class="btn sm ${rv && rv.status === 'needMore' ? '' : 'ghost'}" data-act="invReview" data-id="${esc(it.id)}">${rv && rv.status === 'needMore' ? '再交給老師' : rv && rv.status === 'withdrawn' ? '再交給老師' : '交給老師'}</button></div>` : ''}
@@ -392,16 +393,20 @@ function invSumHtml() {
 }
 ACT.invJump = (el) => { const c = $('inv-' + el.dataset.k); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 function invHtml() { return S.mine.official ? invHtml3() : invHtmlOld(); }   // 11-21 第三步：後端有 28v 才換新版面
+function invUnclassHtml(none, W) {
+  const opts = INV_KINDS.filter((x) => x.k !== 'statement').map((x) => `<option value="${x.k}">${esc(x.name)}</option>`).join('');
+  return `<div class="card"><h2>還沒分類的（${none.length}）</h2><p class="muted small" style="margin:0 0 6px">之前上傳的檔，選一下是哪一類。</p><table><thead><tr><th>檔案</th><th>類別</th></tr></thead><tbody>${none.map((it) => `<tr><td>${esc(it.name)}</td><td><select data-in="invKind" data-id="${esc(it.id)}" aria-label="這份是哪一類"><option value="">${esc(W || '選類別')}</option>${opts}</select></td></tr>`).join('')}</tbody></table></div>`;
+}
 function invHtmlOld() {
   const m = S.mine, inv = m.inv, none = inv._none || [];
   const nMat = (inv.courseResult || []).length + (inv.diverse || []).length, nSt = (inv.statement || []).length;
   // 11-13 第 35 條（USER 原話「NOPQ集中到最後面」）：N、O、P、Q 自述那一區排到這一頁最後面（後面只剩收起來的與「盤點好了」）
   return scanResultCard12() + invSumHtml()
     + INV_KINDS.filter((kd) => kd.k !== 'statement').map(invKindCard).join('')
-    + (none.length ? `<div class="card"><h2>還沒分類的（${none.length}）</h2><p class="muted small" style="margin:0 0 6px">之前上傳的檔，選一下是哪一類。</p>${none.map((it) => `<div class="doc-row"><span class="dmain">${esc(it.name)}</span><select data-in="invKind" data-id="${esc(it.id)}" aria-label="這份是哪一類"><option value="">選類別</option>${INV_KINDS.map((x) => `<option value="${x.k}">${esc(x.name)}</option>`).join('')}</select></div>`).join('')}</div>` : '')
+    + (none.length ? invUnclassHtml(none, '選類別') : '')
     + (m.items && m.items.length ? `<div class="card"><h2>從你的檔案整理出 ${m.items.length} 件事</h2><p class="muted small" style="margin:0 0 6px">系統整理的，老師還沒逐字看過。</p>${m.items.map(matRow).join('')}</div>` : '')
     + lessonsCard()
-    + INV_KINDS.filter((kd) => kd.k === 'statement').map(invKindCard).join('')
+    + '<div class="card"><a class="btn ghost" href="#/write">撰寫NOPQ</a></div>'
     + invHiddenHtml()
     + invFoot12();   // 2026-11-24 A13 W12-15：〔讀我的檔案〕併進〔盤點好了〕，見 invFoot12
 }
@@ -429,7 +434,7 @@ function invSwapHtml(it, kd, sw) {
 function invHiddenHtml() {
   const m = S.mine, hid = m.invHidden; if (!hid || !hid.length) return '';
   return `<details class="card" id="inv-hidden" ${m.invShowHidden ? 'open' : ''}><summary>收起來的（${hid.length}）</summary><p class="muted small" style="margin:6px 0">收起來的你在上面看不到，資料和老師的紀錄都還在。按「拿回來」放回原本那一類。</p>
-    ${hid.map((x) => `<div class="doc-row"><div class="dmain">${esc(x.title || x.fileName || '（沒有標題）')}<div class="muted small">${esc(INV_NAME[x.kind] || '還沒分類')}｜${esc(mdOf(x.hiddenAt))} 收起${x.replacedById ? '｜已換成新的一份' : ''}</div></div><button type="button" class="btn sm ghost" data-act="invUnhide" data-id="${esc(x.id)}">拿回來</button></div>`).join('')}</details>`;
+    ${hid.map((x) => `<div class="doc-row"><div class="dmain">${esc(x.title || x.fileName || '（沒有標題）')}<div class="muted small">${esc(INV_NAME[x.kind] || '還沒分類')}｜${esc(mdOf(x.hiddenAt))} 收起${x.replacedById ? '｜已換成新的一份' : ''}${x.lastReview && x.lastReview.note ? '｜老師：' + esc(x.lastReview.note) : ''}</div></div>${x.hasOriginal && x.replacedById ? `<button type="button" class="btn sm ghost" data-act="invOriginal" data-id="${esc(x.id)}">看原檔</button><!-- 暫定字 -->` : ''}<button type="button" class="btn sm ghost" data-act="invUnhide" data-id="${esc(x.id)}">拿回來</button></div>`).join('')}</details>`;
 }
 document.addEventListener('toggle', (ev) => { if (ev.target.id === 'inv-hidden' && S.mine) S.mine.invShowHidden = ev.target.open; }, true);
 const invFind = (id) => { const inv = (S.mine && S.mine.inv) || {}; for (const k of Object.keys(inv)) { const x = (inv[k] || []).find((y) => String(y.id) === String(id)); if (x) return Object.assign({ kindKey: k }, x); } return null; };
@@ -439,6 +444,14 @@ ACT.invEdit = async (el) => {
   const r = await call('my_inventory_item', { p_file_asset_id: id }, { quiet: true }).catch(() => ({ ok: false }));
   if (!r.ok) { m.invEdit = null; renderMine(); toast('這一份現在打不開，請重新整理再試。', true); return; }
   m.invEdit = { id, item: r.item, title: r.item.title || '', text: r.item.text || '' }; renderMine();
+};
+ACT.invOriginal = async (el) => {
+  const page = window.open('', '_blank'); if (!page) { toast('原檔視窗打不開，請允許彈出視窗後再試。', true); return; } /* 暫定字 */
+  const r = await call('my_file_original', { p_file_asset_id: el.dataset.id }, { quiet: true }).catch(() => null);
+  if (!r || !r.ok) { page.close(); toast('原檔暫時打不開，請稍後再試。', true); return; } /* 暫定字 */
+  const signed = await sb.storage.from('student-files').createSignedUrl(r.storageKey, 120).catch(() => null);
+  if (!signed || signed.error || !signed.data || !signed.data.signedUrl) { page.close(); toast('原檔暫時打不開，請稍後再試。', true); return; } /* 暫定字 */
+  page.location.href = signed.data.signedUrl;
 };
 IN.invEditTitle = (el) => { if (S.mine.invEdit) S.mine.invEdit.title = el.value; };
 IN.invEditText = (el) => { if (S.mine.invEdit) S.mine.invEdit.text = el.value; };
@@ -696,16 +709,14 @@ function invHtml3() {
   let top = `<div class="card" id="inv-top"><h2>${esc(W.miTop)}</h2><p class="muted small" style="margin:0 0 6px">${esc(W.miTopIntro)}</p>${m.hasTeacher ? `<p class="small" style="margin:0 0 6px">${esc(W.miTeacherSees)}</p>` : ''}`;
   if (!total && !none.length) top += `<p>${esc(W.miEmpty)}</p>`;
   top += invGroup3(KD('courseRecord'), '', null) + invGroup3(KD('courseResult'), '課程學習成果（B–E）', '課程學習成果') + invGroup3(KD('diverse'), '多元表現（F–M）', '多元表現');
-  if (none.length) top += `<h3 style="margin:12px 0 2px">${esc(f3('miUnclassified', { n: none.length }))}</h3><p class="muted small">${esc(W.miUnclassHint)}</p>
-    ${none.map((it) => `<div class="doc-row"><span class="dmain">${esc(it.name)}</span><select data-in="invKind" data-id="${esc(it.id)}" aria-label="這份是哪一類"><option value="">${esc(W.miPickKind)}</option>${INV_KINDS.filter((x) => x.k !== 'statement').map((x) => `<option value="${x.k}">${esc(x.name)}</option>`).join('')}</select></div>`).join('')}`;
+  if (none.length) top += invUnclassHtml(none, W.miPickKind);
   top += '</div>';
   const nMat = (inv.courseResult || []).length + (inv.diverse || []).length;
   return scanResultCard12() + `<div class="card active"><h2>${esc(W.miTitle)}</h2>${W.miIntro ? `<p style="margin:0">${esc(W.miIntro)}</p>` : ''}${whereToGet12()}</div>`
-    + `<div class="inv2">${top}${invBottom3()}</div>`
-    + invPicks3()
+    + top
+    + '<div class="card"><a class="btn ghost" href="#/hand">勾選要交的件，到交件頁</a></div>'
     + (m.items && m.items.length ? `<div class="card"><h2>從你的檔案整理出 ${m.items.length} 件事</h2><p class="muted small" style="margin:0 0 6px">系統整理的，老師還沒逐字看過。</p>${m.items.map(matRow).join('')}</div>` : '')
-    + lessonsCard() + invHiddenHtml()
-    + invFoot12();   // 2026-11-24 A13 W12-15：〔讀我的檔案〕併進〔盤點好了〕，見 invFoot12
+    + lessonsCard() + invHiddenHtml() + invFoot12();
 }
 // 畫面②的動作
 const invFind3 = (id) => { const inv = (S.mine && S.mine.inv) || {}; for (const k of Object.keys(inv)) { const x = (inv[k] || []).find((y) => String(y.id) === String(id)); if (x) return x; } return null; };
