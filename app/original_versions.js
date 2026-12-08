@@ -69,8 +69,14 @@
     const m = { scope: 'material', deptCode: '', materialCode: meta.materialCode, caseDocIds: [] };
     state.hosts.set(hostKey(m.scope, m.deptCode, m.materialCode), meta.host); drawHost(m).catch(() => null);
   }
+  async function refreshMineQuotaLine() {
+    if (typeof refreshUploadQuota !== 'function') return;
+    await refreshUploadQuota().catch(() => null);
+    if (typeof renderInvUploadQuota === 'function') renderInvUploadQuota();
+  }
   async function refresh() {
     await quota().catch(() => null);
+    await refreshMineQuotaLine();
     [...state.hosts.entries()].forEach(([key]) => {
       const [scope, deptCode, materialCode] = key.split('|');
       drawHost({ scope, deptCode, materialCode, caseDocIds: [] }).catch(() => null);
@@ -162,7 +168,7 @@
     if (!r) return;
     if (r.needsConfirmation) {
       const message = r.confirmMessage || '這版有批改意見，刪了就看不到了，確定嗎？';
-      if (!root.confirm(message)) return;
+      if (!root.confirm(message)) { await refresh(); return; }
       r = await call('delete_original_version', { p_version_id: id, p_confirm: true }, { quiet: true });
     }
     if (r && r.ok) { await refresh(); toast('已提出刪除。'); }

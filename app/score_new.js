@@ -244,10 +244,10 @@ function histStudent115(h) {
 }
 function histModel(d) { const hs = typeof CAAC_HISTORY === 'undefined' ? {} : (CAAC_HISTORY[d.id] || {}), h115 = hs[115] || hs['115'], screen = histScreen(d); return { hs, h115, screen, empty115: histEmpty(h115) && !screen }; }
 function histHtml(d) {
-  const x = histModel(d), mults = Object.keys(d.mults || {}).map((k) => `×${d.mults[k]}＝${SUBJ_ABBR[k] || k}級分乘 ${d.mults[k]}`);
+  const x = histModel(d);
   const y115 = x.empty115 ? '沒有資料' : `名額 ${(x.h115 && x.h115.quota) || (x.screen && x.screen.q) || '沒有資料'}<br>第一階段篩什麼：${x.screen ? histFilter(x.screen.m, x.screen.c) : '沒有資料'}<br>實際通過分數：${histPass(x.h115)}<br>你放到那一年大約：${histStudent115(x.h115)}`;
-  const y116 = `名額 ${d.quota}<br>第一階段篩什麼：${histFilter(d.mults, d.combined)}<br>${mults.join('<br>')}<br>總分＝各採計科目加權後相加<br>級分＝單科分數`;
-  return `<p class="hist-warn">門檻每年會變，這張表只能參考，不保證錄取；正式規定看 116 簡章。</p><section class="hist-year"><h3>115 年實際通過分數</h3><p>${y115}</p></section><section class="hist-year"><h3>116 年今年簡章（尚無實際通過分數）</h3><p>${y116}</p></section>`;
+  const y116 = `名額 ${d.quota}<br>第一階段篩什麼：${histFilter(d.mults, d.combined)}<br>總分＝各採計科目加權後相加<br>級分＝單科分數`;
+  return `<p class="hist-warn">門檻每年會變，這張表只能參考，不保證錄取；正式規定看 116 簡章。</p><section class="hist-year"><h3>115 年實際通過分數</h3><p>${y115}</p></section><section class="hist-year"><h3>116 年今年簡章（尚無實際通過分數）</h3><p>${y116}</p></section><p>「名額 3 倍」是照那一科（或幾科相加）的級分由高到低排，留下大約名額 3 倍的人進第二階段。</p>`;
 }
 function rowHtml(r) {
   const d = r.d, on = S.sc.sel.includes(d.id), open = !!S.sc.intro[d.id], hist = !!S.sc.hist[d.id];

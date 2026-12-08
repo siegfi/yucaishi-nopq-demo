@@ -39,7 +39,12 @@ async function viewMine() {
   const h = await call('me_home'); if (!h.ok || my !== S.rt) return; S.home = h;
   if (!S.mine) mineInit();
   S.mine.lastSavedId = null;
-  if (await invLoad() && my === S.rt) { renderMine(); return; }   // 2026-11-08 W3：後端有盤點函式就用盤點頁；沒有（還沒套 28g 第二批）就走下面舊的兩題問答
+  if (await invLoad() && my === S.rt) {
+    if (!LOCAL_SERVER) {
+      try { await refreshUploadQuota(); } catch (e) { S.mine.quota = null; }
+    }
+    renderMine(); return;
+  }   // 2026-11-08 W3：後端有盤點函式就用盤點頁；沒有（還沒套 28g 第二批）就走下面舊的兩題問答
   if (my !== S.rt) return;
   const scan = (h.journey || {}).scan;
   if (scan && !S.mine.forceAsk) {
@@ -154,8 +159,12 @@ const uploadQuotaHtml = () => {
   if (!q || q.ok === false) return '<div class="muted small">雲端用量讀取中或暫時讀不到。</div>';
   const s = quotaState(q);
   const mb = (n) => { const x = n / 1048576; return Number.isInteger(x) ? String(x) : x.toFixed(1); };
-  return `<div class="muted small">已用 ${mb(s.bytes)} MB／${mb(s.maxBytes)} MB（${s.files}／${s.maxFiles} 份） <button type="button" class="btn sm ghost" data-act="ovOpenAll">管理版本</button></div>${s.warning ? `<div class="small" style="color:var(--warn)">${s.warning}</div>` : ''}`;
+  return `<div class="muted small"><button type="button" class="btn sm ghost" data-act="ovOpenAll" aria-label="開啟管理版本">已用 ${mb(s.bytes)} MB／${mb(s.maxBytes)} MB（${s.files}／${s.maxFiles} 份）</button> <button type="button" class="btn sm ghost" data-act="ovOpenAll">管理版本</button></div>${s.warning ? `<div class="small" style="color:var(--warn)">${s.warning}</div>` : ''}`;
 };
+function renderInvUploadQuota() {
+  const host = document.getElementById('inv-upload-quota');
+  if (host) host.innerHTML = uploadQuotaHtml();
+}
 async function refreshUploadQuota() {
   if (LOCAL_SERVER) return null;
   const q = await call('my_upload_quota', {}, { quiet: true }); S.mine.quota = q; return q;
@@ -713,7 +722,7 @@ function invCodeRows() {
 }
 function invHtml3() {
   const m = S.mine, inv = m.inv, none = (inv._none || []).concat(['courseRecord', 'courseResult', 'diverse'].flatMap((k) => (inv[k] || []).filter((x) => !x.code))), W = W3();
-  let top = `<div class="card" id="inv-top"><h2>${esc(W.miTop)}</h2><div class="inv-code-list">${invCodeRows()}</div>`;
+  let top = `<div class="card" id="inv-top"><h2>${esc(W.miTop)}</h2><div id="inv-upload-quota">${uploadQuotaHtml()}</div><div class="inv-code-list">${invCodeRows()}</div>`;
   if (none.length) top += `<h3 style="margin:12px 0 2px">${esc(f3('miUnclassified', { n: none.length }))}</h3><p class="muted small">${esc(W.miUnclassHint)}</p>${none.map((it) => invRow3(it, INV_KINDS.find((x) => x.k === it.kind) || INV_KINDS[1])).join('')}`;
   top += '</div>';
   return scanResultCard12() + top + `<div class="card"><a href="#/write">各系要勾的件，請到「撰寫NOPQ」</a></div>`
