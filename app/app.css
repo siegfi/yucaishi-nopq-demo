@@ -512,58 +512,74 @@ nav.tabs a.on { color:var(--main); box-shadow:inset 0 2px 0 var(--main); }
 .needtab[aria-selected="true"] { border:3px solid var(--main); font-weight:700; }
 .iref { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
 
-/* 2026-12-03 第 28 版 段2 */
-.dept-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 14px; }
-.dept-tabs .btn { min-height:var(--tap); }
-#keep-page-note { margin:16px 0 calc(16px + env(safe-area-inset-bottom)); }
-@media (max-width:640px) {
-  .dept-tabs { flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; }
-  .dept-tabs .btn { flex:0 0 auto; }
-  #view .dwrap { display:block; }
-  #view .dfocus { margin:0; }
-  #view .dfocus > details { margin:0; }
-  #view .wl-official { display:flex; align-items:center; gap:6px; margin-top:6px; }
-  #view .wl-official .btn { flex:0 0 auto; }
-  #view .wl-how { margin-top:12px; }
-  #view .card:has(> .wl-how) { display:flex; flex-direction:column; }
-  #view .card:has(> .wl-how) > .wl-how { order:10; }
-  #view .card:has(> .wl-how) > .wl-actions { order:20; }
-  #view .row.wl-actions { position:sticky; left:auto; right:auto; bottom:0; z-index:12; margin:10px -12px 0 !important; padding:8px 12px calc(8px + env(safe-area-inset-bottom)); background:var(--paper-2); border-top:1px solid var(--ink); justify-content:center; }
-  #view .row.wl-actions .btn { min-height:var(--tap); }
-}
-/* 2026-12-03 第 28 版 段3 */
-.today-progress > summary, .today-notice > summary { cursor:pointer; min-height:var(--tap); display:flex; align-items:center; }
-/* 2026-12-03 第 28 版 段4 */
-.choose-search { margin:0 0 12px; } .choose-search input { width:100%; min-height:var(--tap); }
-.choose-section { scroll-margin-top:68px; } .choose-history .dhist { margin:10px 0; }
-@media (max-width:640px) {
-  .choose-history .dhist-table, .choose-history .dhist-table tbody, .choose-history .dhist-table tr, .choose-history .dhist-table th, .choose-history .dhist-table td { display:block; width:100%; }
-  .choose-history .dhist-table thead { display:none; } .choose-history .dhist-table tr { border-top:1px solid var(--line); padding:8px 0; }
-  .choose-history .dhist-table th { border:0; padding:0 0 4px; } .choose-history .dhist-table td { border:0; padding:3px 0; }
-  .choose-history .dhist-table td::before { content:attr(data-year); color:var(--muted); display:inline-block; min-width:4em; }
-  .wl-phone-title { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:var(--fs-sm); }
-.wl-phone-title span:first-child { color:var(--main); font-weight:700; }
+/* === 2026-12-04 第二段（一到六） === */
+header.top .sched-top-mini { color:var(--ink); min-width:0; flex:1 1 auto; display:flex; align-items:center; justify-content:center; overflow:hidden; white-space:nowrap; text-decoration:none; font-size:var(--fs-sm); line-height:var(--tap); text-align:center; }
+header.top .sched-top-full, header.top .sched-top-label { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+header.top .sched-top-date { flex:0 0 auto; }
+.sched-top-short { display:none; }
+.progress-result, .progress-docs { margin-bottom:12px; }
+#home-prep { min-height:0; }
+.schedule-row { border-top:1px solid var(--rule); padding:10px 0; overflow-wrap:anywhere; }
+.schedule-row:first-of-type { border-top:0; }
+.schedule-row > div + div { margin-top:3px; }
+.hist-year { border-top:1px solid var(--rule); padding:10px 0; overflow-wrap:anywhere; }
+.hist-year h3, .hist-year p { margin:0; }
+.hist-year p { margin-top:6px; }
+.nf-exam > summary { cursor:pointer; min-height:var(--tap); display:flex; align-items:center; font-weight:700; }
+.nf-exam > summary::before { content:"▸ "; color:var(--sub); }
+.nf-exam[open] > summary::before { content:"▾ "; }
+@media (max-width:359px) { header.top { gap:2px; padding-left:6px; padding-right:6px; } .sched-top-full, .sched-top-label, header.top .who .classlink { display:none; } .sched-top-short { display:inline; } header.top .sched-top-mini { flex:0 1 auto; } }
 
-/* 2026-12-03 第 28 版 段4 */
-.sched-top { padding:0 12px; background:var(--bg); }
-.sched-top-row { max-width:var(--max); margin:auto; display:flex; align-items:center; gap:8px; }
-.sched-top .sched-row { flex:1; margin:0; padding:6px 0; }
-.choose-history > summary, #choose-assess > summary { min-height:44px; display:flex; align-items:center; }
+/* === restore_arch_f（css_restore_f.css，12-05 主線接入）=== */
+.inv-code-list { display:grid; gap:6px; }
+.inv-code-row { display:flex; align-items:flex-start; gap:10px; min-width:0; padding:8px 0; border-bottom:1px solid var(--line); }
+.inv-code-row > b { flex:0 0 11em; }
+.inv-code-row .invrow { flex:1; min-width:0; }
+.inv-code-empty { align-items:center; }
+.dept-rail { display:flex; gap:8px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; padding:2px 0 10px; }
+.dept-card { flex:0 0 240px; min-height:44px; scroll-snap-align:start; text-align:left; }
+.dept-card[aria-selected="true"] { border:3px solid var(--main); font-weight:700; }
+.dept-stage, .need-stage { max-height:min(68vh,720px); overflow:hidden; }
+.dept-scroll, .need-scroll { max-height:inherit; overflow:auto; overscroll-behavior:contain; }
+.need-stage { margin-top:0; }
 @media (max-width:640px) {
-  .wl-main-title { display:none; }
-  .dhist-table, .dhist-table tbody, .dhist-table tr, .dhist-table th, .dhist-table td { display:block; width:100%; }
-  .dhist-table thead { display:none; }
-  .dhist-table tr { border-top:1px solid var(--line); padding:7px 0; }
-  .dhist-table th { border:0; padding:0 0 3px; }
-  .dhist-table td { border:0; padding:3px 0; }
-  .dhist-table td::before { content:attr(data-year) '　' attr(data-f); color:var(--muted); display:inline-block; min-width:8em; }
-  .dhist-table td[rowspan]::before { content:attr(data-year); }
+  .inv-code-row { flex-wrap:wrap; }
+  .inv-code-row > b { flex:1 1 100%; }
+  .dept-card { flex-basis:78vw; }
+  .dept-stage, .need-stage { max-height:64vh; }
 }
+
+/* === restore_arch_g（css_restore_g.css，12-05 主線接入）=== */
+/* restore_arch_g：二階考試方法；併入 app.css 後由 guide_pure.js 的類別使用。 */
+.exam-method { margin: 8px 0; padding: 8px; border-left: 3px solid var(--line); background: var(--soft); }
+.exam-items { margin-top: 4px; }
+.exam-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.exam-row > span:first-child, .exam-detail { overflow-wrap: anywhere; word-break: break-word; }
+.exam-row > span:last-child { white-space: nowrap; }
+.exam-detail { margin-top: 5px; }
+@media (max-width: 560px) {
+  .exam-row { grid-template-columns: 1fr; gap: 1px; }
+  .exam-row > span:last-child { white-space: normal; }
 }
-/* 2026-12-03 第 28 版 段5 */
-@media (max-width:640px) {
-  .sched-top-row { min-height:var(--tap); }
-  .sched-top-row > .linkbtn, .sched-top-mini { min-height:var(--tap); flex:0 0 auto; }
-  .sched-top-hide { color:var(--muted); }
-  .sched-top-mini { margin:4px 0; }
+/* H2-2 原檔版本：窄螢幕保持單欄，行內動作不縮小觸控面積。 */
+.ov-card{margin-top:10px;padding:12px;overflow:hidden}
+.ov-title{margin:0 0 8px;font-size:var(--fs-base)}
+.ov-list,.ov-all-list{display:grid;gap:8px;min-width:0}
+.ov-row{border:1px solid var(--line);border-radius:var(--radius);padding:10px;min-width:0}
+.ov-meta,.ov-note{overflow-wrap:anywhere;word-break:break-word}
+.ov-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ov-note{font-size:var(--fs-sm);color:var(--muted);margin-top:5px}
+.ov-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ov-actions .btn,.ov-upload .btn,.ov-open-btn{min-height:44px}
+.ov-upload{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.ov-upload input{max-width:100%;min-width:0}
+.ov-status{color:var(--warn);font-size:var(--fs-sm)}
+.ov-annotations{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.ov-overlay{position:fixed;inset:0;z-index:30;background:var(--overlay-light);overflow:auto;padding:12px}
+.ov-dialog{background:var(--bg);color:var(--text);max-width:720px;margin:0 auto;border-radius:var(--radius);padding:12px}
+.ov-dialog-head{display:flex;gap:8px;justify-content:space-between;align-items:center}
+.ov-dialog-head h2{margin:0;font-size:var(--fs-lg)}
+@media (max-width:375px){
+  .ov-overlay{padding:8px}.ov-dialog{padding:10px}.ov-row{padding:9px}
+  .ov-actions .btn,.ov-upload .btn,.ov-open-btn{flex:1 1 132px}
 }

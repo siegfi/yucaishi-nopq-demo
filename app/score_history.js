@@ -1,7 +1,7 @@
 'use strict';   // 2026-11-09 落點分析改版 L3：「歷史落點分析」子分頁（設計稿 §5：列表、改名備註、軟刪、更早的版本、載回新作、比較兩版、去評估、用這版存成志願）
 S.lv = null;   // { items, limit, sel:[版本 id], cmp:{a,b}|null, edit:版本 id|null }
 async function viewScoreHistory() {
-  const box = $('choose-history-body'); if (!box) return; box.innerHTML = loading; const my = S.rt;
+  setTab('score'); view(loading); const my = S.rt;
   try { await ldReady(); } catch (e) { return; }
   if (!(await ensureAck()) || my !== S.rt) return;
   const r = await call('list_luodian_versions'); if (!r.ok || my !== S.rt) return;
@@ -41,16 +41,15 @@ function lvBar() {
     <div class="muted small">勾 2 版可以比較；勾 1～3 版可以去評估。</div></div>`;
 }
 function lvRender() {
-  const box = $('choose-history-body'); if (!box || !S.lv) return;
   const L = S.lv, act = L.items.filter((v) => v.status === 'active'), old = L.items.filter((v) => v.status === 'archived');
   const tip = '<div class="teach"><b>小提醒</b><p>每排一次就存一版，不用怕排錯。勾兩版可以比較差在哪；挑 1～3 版去「落點評估」，看每一系離門檻多遠。</p></div>';
-  if (!L.items.length) { box.innerHTML = `${tip}<div class="card"><h2>還沒有存過版本</h2><p>到「新作落點分析」排好以後，按「存成一版」就會留在這裡。</p></div>`; return; }
-  box.innerHTML = `${tip}
+  if (!L.items.length) { view(`${subTabsHtml('history')}${tip}<div class="card"><h2>還沒有存過版本</h2><p>到「新作落點分析」排好以後，按「存成一版」就會留在這裡。</p><a class="btn" href="#/score">去排一版</a></div>`); return; }
+  view(`${subTabsHtml('history')}${tip}
     <div class="card"><h2>我存的版本</h2><p class="muted small" style="margin:0 0 6px">最多留 ${L.limit} 版；滿了以後，最舊、沒存成志願的那一版會收到下面「更早的版本」，還是找得到。</p>
       ${act.map(lvCard).join('') || '<p class="muted">目前的版本都在「更早的版本」裡。</p>'}</div>
     <div id="lv-bar" class="selwrap">${lvBar()}</div>${lvFlag()}
     ${L.cmp ? lvCompareHtml() : ''}
-    ${old.length ? `<details class="card" id="lv-old"><summary>更早的版本（${old.length}）</summary>${old.map(lvCard).join('')}</details>` : ''}`;
+    ${old.length ? `<details class="card" id="lv-old"><summary>更早的版本（${old.length}）</summary>${old.map(lvCard).join('')}</details>` : ''}`);
 }
 IN.lvPick = (el) => {
   const L = S.lv, id = el.dataset.id, at = L.sel.indexOf(id);
@@ -85,8 +84,8 @@ ACT.lvCmp = () => {
   L.cmp = { a: x.id, b: y.id }; lvRender(); const el = $('lv-cmp'); if (el) el.scrollIntoView({ block: 'start' });
 };
 ACT.lvCmpClose = () => { S.lv.cmp = null; lvRender(); };
-ACT.lvAssess = () => { const ids = S.lv.sel.slice(0, 3); if (!ids.length) return; S.scoreAssessIds = ids; const el = $('choose-assess'); if (el) { if (!el.open) el.open = true; else viewScoreAssess(); el.scrollIntoView({ block: 'start' }); } };
-ACT.lvLoad = (el) => { const v = lvById(el.dataset.id); if (!v || v.status !== 'active') return; scFromVersion(v); const body = $('choose-history'); if (body) body.open = false; toast(`載回「${v.title}」，改好再存就是新的一版。`); scMount(); window.scrollTo(0, 0); };
+ACT.lvAssess = () => { const ids = S.lv.sel.slice(0, 3); if (!ids.length) return; location.hash = '#/score/assess?v=' + encodeURIComponent(ids.join(',')); };
+ACT.lvLoad = (el) => { const v = lvById(el.dataset.id); if (!v || v.status !== 'active') return; scFromVersion(v); toast(`載回「${v.title}」，改好再存就是新的一版。`); location.hash = '#/score'; };
 ACT.lvEdit = (el) => { S.lv.edit = el.dataset.id; lvRender(); const t = $('lv-title'); if (t) t.focus(); };
 ACT.lvEditCancel = () => { S.lv.edit = null; lvRender(); };
 ACT.lvEditSave = async (el) => {
@@ -132,6 +131,6 @@ async function versionToWish(v, source, el) {
     const r = await call('version_to_wishlist', { p_id: v.id, p_overwrite_scores: overwrite, p_override_note: ok.note || null, p_disclaimer_version: DISCLAIMER_VERSION, p_source: source });
     if (!r.ok) return;
     S.sc = null;   // 志願換了：新作頁下次從存好的成績與志願重新帶入
-    toast(`志願存好了（用「${v.title}」）。`); await viewWish(); const box = $('sc-wish'); if (box) box.scrollIntoView({ block: 'start' });
+    toast(`志願存好了（用「${v.title}」）。`); location.hash = '#/wish';
   } finally { if (el) el.disabled = false; }
 }

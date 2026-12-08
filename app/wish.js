@@ -1,7 +1,7 @@
 'use strict';   // 原本整支主程式包在一個函式裡並開嚴格模式；拆檔後每個檔各自開
 // ── 志願分頁 ──
 async function viewWish() {
-  const box = $('sc-wish-body'); if (!box) return; box.innerHTML = loading; const my = S.rt;
+  setTab('wish'); view(loading); const my = S.rt;
   const w = await call('my_wishlist'); if (!w.ok || my !== S.rt) return;
   const items = (w.items || []).slice().sort((a, b) => a.rank - b.rank);
   const scores = wishScores(), vr = scores ? await wishVerdicts(items, scores) : { verdicts: {}, reasons: {} }, verdicts = vr.verdicts, reasons = vr.reasons;
@@ -12,7 +12,7 @@ async function viewWish() {
   const carryHtml = carryCardHtml(carry);
   // 2026-11-12 繁星顯示：每系只放一行「這系也有繁星推薦」，點開才看細節（設計稿 §五③）；先畫頁面，繁星資料回來再補
   const starP = items.length ? fetchStars(items) : Promise.resolve({});
-  if (!items.length) { box.innerHTML = carryHtml + `<p>還沒存志願。從下面的清單挑最多六個你想去的系。</p><div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="saveWish" ${S.sc && S.sc.sel.length ? '' : 'disabled'}>存成志願</button></div>`; return; }
+  if (!items.length) { view(carryHtml + '<div class="card"><h2>我的志願</h2><p>還沒存志願。先到「落點分析」，從清單裡挑最多六個你想去的系。</p><a class="btn" href="#/score">去挑志願</a> <a class="btn ghost" href="#/import">匯入落點通的志願</a></div>'); return; }
   // 2026-11-09 落點分析改版：最近一筆「存成志願」紀錄跟現在的志願一樣，就標「來自第 N 版」；不一樣（落點通匯入、改版前存的）就說不是從落點分析存的
   let from = '';
   try {
@@ -22,10 +22,10 @@ async function viewWish() {
     else if (items.every((x) => x.snapshot && x.snapshot.carriedFrom)) from = `這組志願是你 ${esc(items[0].snapshot.carriedFrom.year)} 學年存的，已經幫你換成 116 年同名的系。`;
     else from = '';   // 2026-11-25 第 1 批 N16-02（原：這組志願不是從落點分析存的…）
   } catch (e) { /* 查不到紀錄就不標 */ }
-  const render = (stars) => { if (box !== $('sc-wish-body')) return; box.innerHTML = carryHtml + `<p class="muted" style="margin:0 0 6px">最多六個，之後還可以從下面的清單換。</p>${from ? `<p class="small" style="margin:0 0 6px">${from}</p>` : ''}${scores ? '' : '<p class="small" style="margin:0 0 6px">到落點分析填成績，這裡才會顯示判定。</p>'}
+  const render = (stars) => view(carryHtml + `<div class="card"><h2>我的志願</h2><p class="muted" style="margin:0 0 6px">最多六個，之後還可以回「落點分析」換。</p>${from ? `<p class="small" style="margin:0 0 6px">${from}</p>` : ''}${scores ? '' : '<p class="small" style="margin:0 0 6px">到落點分析填成績，這裡才會顯示判定。</p>'}
     ${items.map((it) => { const code = verdicts[String(it.deptCode)], reason = reasons[String(it.deptCode)];
       return `<div class="doc-row"><div class="dmain"><b>${it.rank}. ${esc(it.schoolName)} ${esc(it.name)}</b> ${code ? snapPill({ code }) : (reason ? `<span class="muted small">${esc(reason)}</span>` : '')}<div class="muted small">${esc(s2Line(it.stage2))}</div>${typeof dlSlot === 'function' ? dlSlot(it.deptCode) : ''}${code ? `<div class="muted small">對照 ${esc(BASIS_YEAR)} 年資料</div>` : ''}${stars[String(it.deptCode)] ? `<details class="small"><summary>這系也有繁星推薦</summary>${NG.renderStar(stars[String(it.deptCode)])}</details>` : ''}</div></div>`; }).join('')}
-    <div class="row" style="margin-top:12px"><button type="button" class="btn" data-act="saveWish" ${S.sc && S.sc.sel.length ? '' : 'disabled'}>存成志願</button><a class="btn ghost" href="#/need">看每一系的準備指引</a></div>`; };
+    <div class="row" style="margin-top:12px"><a class="btn ghost" href="#/score">換志願</a><a class="btn" href="#/need">看每一系的準備指引</a></div></div>`);
   render({});
   const stars = await starP; if (my !== S.rt || !Object.keys(stars).length) return;
   const y = window.scrollY; render(stars); window.scrollTo(0, y);
@@ -60,4 +60,4 @@ function carryCardHtml(list) {
   return `<div class="card active"><h2>這幾個系請你確認</h2><p class="muted small" style="margin:0 0 6px">我們是照「同一所學校、同樣系名」幫你把之前的志願換到今年。下面這幾個請你自己確認。</p>${list.map(row).join('')}
     <div class="row" style="margin-top:8px"><a class="btn sm" href="#/score">去落點分析重選</a></div></div>`;
 }
-ACT.carryOk = async (el) => { el.disabled = true; try { const r = await call('dismiss_wishlist_carry', { p_id: el.dataset.id }); if (r.ok) viewWish(); } finally { el.disabled = false; } };
+ACT.carryOk = async (el) => { el.disabled = true; try { const r = await call('dismiss_wishlist_carry', { p_id: el.dataset.id }); if (r.ok) route(); } finally { el.disabled = false; } };

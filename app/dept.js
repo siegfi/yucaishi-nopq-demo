@@ -26,7 +26,7 @@ function dpHidNoteTake(code) {
   } catch (e) { return []; }
 }
 async function viewDept(code) {
-  setTab('deliver'); const my = S.rt; DP.hidNotes = dpHidNoteTake(code);
+  setTab('need'); const my = S.rt; DP.hidNotes = dpHidNoteTake(code);
   view(`<div class="center muted" data-loading="1"><span class="spin"></span><span class="ld-msg">${esc(dpW().st3Loading)}</span></div>`);
   Object.assign(DP, { code, r: null, msg: {}, askOpen: false, copyOpen: false, copySel: null, hideReply: false, cited: null });
   const r = await call('my_dept_picks', { p_dept_code: code }, { quiet: true }).catch(() => null);
@@ -62,6 +62,7 @@ function dpFlashSaved() {
 }
 function dpDraw() {
   const y = window.scrollY, r = DP.r, d = r.dept, off = r.official, W = dpW();
+  if (DP.mount) { DP.mount.innerHTML = dpPickHtml(r, d, off); return; }
   const pickSum = (d.pick || []).reduce((a, g) => a + (g.picked || 0), 0);
   const head = `<div class="card"><div class="row spread"><a href="#/need" class="small">${esc(W.dpBack)}</a><span id="dp-saved" class="saved hidden" role="status">${esc(W.st3Saved)}</span></div>
     <h2 style="margin:6px 0 4px">${esc(d.rank + '. ' + (d.schoolName || '') + ' ' + (d.name || ''))}</h2>
@@ -73,6 +74,15 @@ function dpDraw() {
   view(head + dpWriteHtml(d, off) + dpPickHtml(r, d, off) + dpSchoolHtml(d, off));
   window.scrollTo(0, y);
 }
+async function mountDeptPick(code, host) {
+  const my = S.rt;
+  Object.assign(DP, { code, r: null, msg: {}, askOpen: false, copyOpen: false, copySel: null, hideReply: false, cited: null, mount: host, hidNotes: dpHidNoteTake(code) });
+  host.innerHTML = '<div class="muted small"><span class="spin"></span>載入中…</div>';
+  const r = await call('my_dept_picks', { p_dept_code: code }, { quiet: true }).catch(() => null);
+  if (my !== S.rt || DP.code !== code || DP.mount !== host) return null;
+  if (!r || !r.ok) { host.innerHTML = '<div class="hint">讀取失敗，請再選一次。</div>'; return null; }
+  DP.r = r; dpDraw(); dpCiteLoad(my, code, r); return r;
+}
 // ── 要寫的，在這裡寫（沿用已上線的排法：點了去寫；R 以後還沒開的用「開始寫」）──
 function dpWriteHtml(d, off) {
   const W = dpW(), items = (d.write && d.write.items) || [];
@@ -80,12 +90,12 @@ function dpWriteHtml(d, off) {
   const li = (x) => {
     const name = x.code > 'Q' ? x.code + ' ' + (x.name || '') : NG.offName(off, x.code);
     const sp = x.docId ? stepOf(x.state) : null, st = sp ? sp[0] : W.miNotStarted;   // 2026-11-25 第 1 批 N10-13、N04-04：跟撰寫NOPQ 同一套狀態字與按鈕字（原：後端 stateLabel＋一律〔繼續寫〕）
-    const btn = x.docId ? `${x.state === 'finalized' ? `<button type="button" class="btn sm" data-act="dlvCopy" data-id="${esc(x.docId)}">複製全文</button>` : ''}<a class="btn sm ghost" href="#/doc/${esc(x.docId)}">${esc(sp[1])}</a>`
+    const btn = x.docId ? `<a class="btn sm ghost" href="#/doc/${esc(x.docId)}">${esc(sp[1])}</a>`
       : x.code > 'Q' ? `<button type="button" class="btn sm" data-act="openExtra" data-dept="${esc(d.deptCode)}" data-code="${esc(x.code)}">${esc(W.startWrite)}</button>`
       : `<a class="btn sm ghost" href="#/write">${esc(W.startWrite)}</a>`;
-    return `<li class="drow"><span><b>${esc(name)}</b>${x.code === 'N' || x.code === 'O' ? ` <span class="muted small">${esc(W.miShared)}</span>` : ''}${sp && sp[2] ? `<div class="muted small">${esc(sp[2])}</div>` : ''}</span><span class="pill">${esc(st)}</span><span class="row">${btn}</span></li>`;
+    return `<li class="drow"><span><b>${esc(name)}</b>${x.code === 'N' || x.code === 'O' ? ` <span class="muted small">${esc(W.miShared)}</span>` : ''}${sp && sp[2] ? `<div class="muted small">${esc(sp[2])}</div>` : ''}</span><span class="pill">${esc(st)}</span>${btn}</li>`;
   };
-  return `<div class="card dpwrite"><h3>${esc(W.zWrite)}</h3><ul class="plain">${items.map(li).join('')}</ul>${items.some((x) => x.state === 'finalized') ? `<p class="muted small" style="margin:6px 0 0">${esc(COPY_NOTE)}</p>` : ''}</div>`;
+  return `<div class="card dpwrite"><h3>${esc(W.zWrite)}</h3><ul class="plain">${items.map(li).join('')}</ul></div>`;
 }
 // ── 畫面③：從學習歷程檔案挑的 ──
 function dpPickHtml(r, d, off) {

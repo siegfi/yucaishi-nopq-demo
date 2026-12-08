@@ -3,18 +3,17 @@
 // AI 對話版只在「學生有 AI 同意」且「功能開著」時出現；AI 只把規則版結果講成人話（本機是假模型）。
 S.as = null;   // { items, ids, ai, job }
 async function viewScoreAssess() {
-  const box = $('choose-assess-body'); if (!box) return; box.innerHTML = loading; const my = S.rt; let h;
+  setTab('score'); view(loading); const my = S.rt; let h;
   try { h = (await Promise.all([call('me_home'), ldReady()]))[0]; } catch (e) { return; }
   if (!h.ok || my !== S.rt) return; S.home = h;
   if (!(await ensureAck()) || my !== S.rt) return;
-  if (typeof CAAC_DEPTS === 'undefined' || typeof predictCrossYear !== 'function') { box.innerHTML = '<div class="card"><h2>落點資料沒有載入</h2><p class="muted">請重新整理；還是不行就聯絡育才仕。</p></div>'; return; }
+  if (typeof CAAC_DEPTS === 'undefined' || typeof predictCrossYear !== 'function') { view('<div class="card"><h2>落點資料沒有載入</h2><p class="muted">請重新整理；還是不行就聯絡育才仕。</p></div>'); return; }
   ldIndex();
   const r = await call('list_luodian_versions'); if (!r.ok || my !== S.rt) return;
   const items = normVersions(r.items || []);   // 2026-11-12：115 存的舊版本換成 116 代碼
   const m = hashParts().q.match(/(?:^|&)v=([^&]*)/);
   let raw = ''; if (m) { try { raw = decodeURIComponent(m[1]); } catch (e) { raw = ''; } }   // 網址參數壞掉就當沒給（Codex 審查 P1-4）
-  const requested = S.scoreAssessIds; S.scoreAssessIds = null;
-  let ids = requested || (raw ? raw.split(',') : ((S.as && S.as.ids) || []));
+  let ids = raw ? raw.split(',') : ((S.as && S.as.ids) || []);
   ids = ids.filter((id, i, a) => a.indexOf(id) === i && items.some((v) => v.id === id)).slice(0, 3);
   if (!ids.length) { const v = items.find((x) => x.status === 'active') || items[0]; if (v) ids = [v.id]; }
   const vs = ids.map((id) => items.find((v) => v.id === id));
@@ -58,10 +57,9 @@ function cardHtml(c) {
     ${NG.safeUrl(c.rulesUrl) ? `<div class="small"><a href="${esc(c.rulesUrl)}" target="_blank" rel="noopener noreferrer">${esc(c.rulesYear || 115)} 校系分則（甄選會）</a></div>` : ''}</div>`;
 }
 function asRender() {
-  const box = $('choose-assess-body'); if (!box || !S.as) return;
   const A = S.as;
   const picker = A.items.length ? `<div class="card"><h2>要評估哪幾版？（1～3 版）</h2><div>${A.items.map((v) => `<button type="button" class="pill ${A.ids.includes(v.id) ? 'on' : ''}" data-act="asPick" data-id="${esc(v.id)}">${esc(v.title)}${v.status === 'archived' ? '（更早）' : ''}</button>`).join('')}</div></div>` : '';
-  if (!A.ids.length) { box.innerHTML = '<div class="card"><h2>還沒有版本可以評估</h2><p>先到「新作落點分析」排好，按「存成一版」。</p></div>'; return; }
+  if (!A.ids.length) { view(`${subTabsHtml('assess')}<div class="card"><h2>還沒有版本可以評估</h2><p>先到「新作落點分析」排好，按「存成一版」。</p><a class="btn" href="#/score">去排一版</a></div>`); return; }
   const R = A.ids.map((id) => asVersion(A.items.find((v) => v.id === id)));
   const top = '<div class="alertbox"><b>這裡只比你離第一階段門檻有多遠。</b>我們沒有錄取名單、正備取和報名人數。116 的名額和甄試人數是簡章上的數字，只供參考。</div>';
   const vcards = R.map((x) => `<div class="card"><h2>${esc(x.v.title)}<span class="muted small">　${esc(when(x.v.createdAt))}・${x.v.scoreKind === 'official' ? '正式學測成績' : '模考或預估'}</span></h2>
@@ -69,7 +67,7 @@ function asRender() {
     <ul class="overall">${x.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
     ${x.depts.map(cardHtml).join('')}
     <div class="row" style="margin-top:8px">${x.v.status === 'active' ? `<button type="button" class="btn" data-act="asWish" data-id="${esc(x.v.id)}">用這版存成志願</button>` : '<span class="muted small">這版在「更早的版本」裡，要存成志願請先到歷史還原。</span>'}</div></div>`).join('');
-  box.innerHTML = `${picker}${top}${R.length > 1 ? asCompareHtml(R) : ''}${vcards}${asAiHtml(R)}${asLookHtml()}`;
+  view(`${subTabsHtml('assess')}${picker}${top}${R.length > 1 ? asCompareHtml(R) : ''}${vcards}${asAiHtml(R)}${asLookHtml()}`);
 }
 // 多版比較：同一個系在不同版的一階範圍；哪一版最接近 2／2／2
 function asCompareHtml(R) {
@@ -119,7 +117,8 @@ ACT.asPick = (el) => {
   const A = S.as, id = el.dataset.id, at = A.ids.indexOf(id);
   if (at >= 0) { if (A.ids.length === 1) return; A.ids.splice(at, 1); }
   else { if (A.ids.length >= 3) { toast('最多一次評估 3 版。', true); return; } A.ids.push(id); }
-  A.job = null; asRender();
+  try { history.replaceState(null, '', '#/score/assess?v=' + encodeURIComponent(A.ids.join(','))); } catch (e) { /* 網址沒換也不影響畫面 */ }
+  A.job = null; route();
 };
 ACT.asWish = (el) => { const v = S.as.items.find((x) => x.id === el.dataset.id); if (v) return versionToWish(v, 'assess', el); };
 ACT.asLook = async (el) => {

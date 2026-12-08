@@ -1,10 +1,10 @@
 'use strict';
 // 2026-11-25 第 ① 步：首頁行程卡。讀 my_schedule()（後端 29l 多回 today 與每件的 daysLeft）；天數只用後端的 daysLeft，不用手機時鐘算。
 // 回傳沒有 today、或函式不存在：整張卡不畫。卡不用 .card.active、不用 data-loading（看門狗會把它換成整頁失敗卡）。
-// 畫面上的字：行程、下一個截止、還有 n 天、今天截止、看全部日期、選好志願那一句（12_五入口畫面稿_說明_v0.1.md 第 4 節新字表第 12、15、16、20、21 列）；收起＝待確認表第 84 條。
+// 畫面上的字：行程、下一個截止、還有 n 天、今天截止、看全部日期、選好志願那一句（12_五入口畫面稿_說明_v0.1.md 第 4 節新字表第 12、15、16、20、21 列）。
 // 2026-11-25 第 ③ 步：行程卡加課（my_schedule 的 classes）與〔看上課頁〕；字照 nopq_step3_class_frontend_plan_20261125.md 第 4 節新字表第 13、14 行（課、申請、看上課頁）。
 
-const SCHED = { r: null, open: false, loading: null, topOpen: false, topCollapsed: false, err: '' };
+const SCHED = { r: null, open: false, loading: null, err: '' };
 const SCHED_WD = '日一二三四五六';
 const schedYmd = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? [+m[1], +m[2], +m[3]] : null; };
 function schedDate(s) {   // 「2027-05-04」→「5/4（二）」；用年月日拆開組，不用 new Date(字串)（會被當零時區）
@@ -29,7 +29,7 @@ function schedItems(r) {
   const out = [];
   (r.events || []).forEach((e) => {
     if (!schedYmd(e.date)) return;
-    out.push({ date: String(e.date).slice(0, 10), end: e.endDate ? String(e.endDate).slice(0, 10) : '', kind: e.kind || '', label: e.label || '', name: (e.schoolName || '') + (e.name || ''), daysLeft: e.daysLeft });
+    out.push({ date: String(e.date).slice(0, 10), end: e.endDate ? String(e.endDate).slice(0, 10) : '', kind: e.kind || '', label: e.label || '', deptCode: e.deptCode || '', name: (e.schoolName || '') + (e.name || ''), daysLeft: e.daysLeft });
   });
   (r.general || []).forEach((g) => {
     const from = schedYmd(g.dateFrom) ? g.dateFrom : g.dateTo;   // 2026-11-28：只有截止日的（例：複查申請截止、各大學公告錄取名單）原本整筆被略過
@@ -55,21 +55,24 @@ function schedRowHtml(g, today) {
   const dt = schedDateY(g.date, today) + (g.end && g.end !== g.date ? '～' + (sameY ? schedDate(g.end) : schedDateY(g.end, today)) : ''), who = schedWho(g), tail = schedTail(g);
   return `<div class="sched-row"><span><span class="pill">申請</span>　<b>${esc(dt)}</b>　${esc(g.label)}${schedKeyHtml(g, today)}${who ? '　' + esc(who) : ''}</span>${tail ? `<span class="muted">${esc(tail)}</span>` : ''}</div>`;   // 2026-11-25 第 ③ 步：小標「申請」（全站共同日期也標）
 }
+function schedImportantKind(g, r) {
+  if (g.kind === 'uploadDeadline') return '文件繳交';
+  const dept = (r.depts || []).find((d) => d && d.deptCode === g.deptCode);
+  if (g.kind === 'exam' && dept && dept.exam && dept.exam.interview === true) return '口試';
+  return g.kind === 'exam' ? '甄試日程' : '重要日程';
+}
+function schedImportant(r) {
+  const all = schedItems(r).filter((g) => typeof g.daysLeft !== 'number' || g.daysLeft >= 0);
+  const key = all.filter((g) => g.kind === 'uploadDeadline' || schedImportantKind(g, r) === '口試');
+  return (key.length ? key : all).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+}
 function schedTopRender() {
   const el = $('sched-top'), r = SCHED.r; if (!el || !r || r.today == null) return;
-  const rows = schedItems(r).filter((g) => typeof g.daysLeft !== 'number' || g.daysLeft >= 0).slice(0, 3);
-  if (!rows.length) { el.classList.add('hidden'); return; }
-  if (SCHED.topCollapsed && window.matchMedia('(max-width:640px)').matches) { el.innerHTML = '<button type="button" class="linkbtn sched-top-mini" data-act="schedTopShow">最近行程</button>'; el.classList.remove('hidden'); return; }
-  const shown = SCHED.topOpen ? rows : rows.slice(0, 1);
-  const detail = `<button type="button" class="linkbtn" data-act="schedTop">${SCHED.topOpen ? '收合' : '展開'}</button>`;
-  const hide = '<button type="button" class="linkbtn sched-top-hide" data-act="schedTopHide">收起</button>';
-  el.innerHTML = `<div class="sched-top-row">${shown.map((g) => schedRowHtml(g, r.today)).join('')}${detail}${hide}</div>`;
-  el.classList.remove('hidden');
+  const item = schedImportant(r); if (!item) { el.classList.add('hidden'); return; }
+  const date = schedDateY(item.date, r.today), kind = schedImportantKind(item, r), title = `最近重要日程：${date}　${kind}`;
+  el.innerHTML = `<span class="sched-top-full">最近重要日程：</span><span class="sched-top-date">${esc(date)}</span><span class="sched-top-label">　${esc(kind)}</span><span class="sched-top-short">　日程</span>`;
+  el.title = title; el.setAttribute('aria-label', title); el.classList.remove('hidden');
 }
-function schedTopSave() { try { sessionStorage.setItem('ycs-sched-top', SCHED.topCollapsed ? 'collapsed' : (SCHED.topOpen ? 'open' : 'closed')); } catch (e) { /* 不支援時仍可當次操作 */ } }
-ACT.schedTop = () => { SCHED.topOpen = !SCHED.topOpen; schedTopSave(); schedTopRender(); };
-ACT.schedTopHide = () => { SCHED.topCollapsed = true; schedTopSave(); schedTopRender(); };
-ACT.schedTopShow = () => { SCHED.topCollapsed = false; schedTopSave(); schedTopRender(); };
 // 2026-11-25 第 ③ 步：課（my_schedule 的 classes；一對一 kind 是 tutor、直播課 kind 是 live）。日期與時間一律換成台北時間；daysLeft 是後端算的，負的（今天以前）不列；今天稍早已結束的課後端還會回，這裡不用手機時鐘去濾
 function schedTp(iso) {
   try {
@@ -121,13 +124,33 @@ function schedPendHtml(r) {
 function schedErrHtml(msg) {
   return `<div class="card" id="sched-card"><h2>重要日程</h2><div class="state state-error" style="margin:0"><p style="margin:0">${esc(msg)}</p><div class="state-act"><button type="button" class="btn" data-act="schedRetry">重新載入</button></div></div></div>`;
 }
+function scheduleRowsHtml(r) {
+  const rows = schedItems(r).filter((g) => typeof g.daysLeft !== 'number' || g.daysLeft >= 0);
+  if (!rows.length) return '<p>目前沒有日程。</p>';
+  return rows.map((g) => {
+    const sameY = g.end && schedYmd(g.end) && schedYmd(g.date) && schedYmd(g.end)[0] === schedYmd(g.date)[0];
+    const date = schedDateY(g.date, r.today) + (g.end && g.end !== g.date ? '～' + (sameY ? schedDate(g.end) : schedDateY(g.end, r.today)) : '');
+    const name = schedWho(g), kind = schedImportantKind(g, r);
+    return `<div class="schedule-row"><div><b>${esc(date)}</b> <span class="pill">${esc(kind)}</span></div><div>${esc(g.label)}${name ? '　' + esc(name) : ''}</div></div>`;
+  }).join('');
+}
+async function viewSchedule() {
+  setTab('schedule'); view(loading); const my = S.rt, r = await schedPrime(my);
+  if (my !== S.rt) return;
+  if (!r || r.ok === false || r.today == null) {
+    const msg = r && r.ok === false ? errText(r) : (SCHED.err || '請檢查網路，再按「重新載入」。');
+    view(`<section class="card"><h1>日程</h1><div class="state state-error"><p>${esc(msg)}</p><button type="button" class="btn" data-act="scheduleRetry">重新載入</button></div></section>`);
+    return;
+  }
+  view(`<section class="card"><h1>日程</h1>${scheduleRowsHtml(r)}</section>`);
+}
+ACT.scheduleRetry = () => { SCHED.r = null; SCHED.err = ''; viewSchedule(); };
 async function schedPrime(my) {
   if (SCHED.r) return SCHED.r;
   if (SCHED.loading) return SCHED.loading;
   SCHED.loading = call('my_schedule', {}, { quiet: true }).then((r) => {
     if (r && r.ok !== false && r.today != null) {
       SCHED.r = r; SCHED.open = false;
-      try { const saved = sessionStorage.getItem('ycs-sched-top'); SCHED.topOpen = saved === 'open'; SCHED.topCollapsed = saved === 'collapsed'; } catch (e) { /* 保持預設 */ }
       schedTopRender();
     }
     return r;

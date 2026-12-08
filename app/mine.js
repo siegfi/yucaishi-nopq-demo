@@ -106,13 +106,16 @@ function parseBlock() {
   return `<div class="card active"><h2>檔案還沒整理</h2><p style="margin:0 0 8px">${esc(m.parseMsg || '你丟了學習歷程的檔案，按下面的按鈕整理一下，找出你做過的事。')}</p>
     <div class="row"><button type="button" class="btn" data-act="runParse" ${m.mats.length ? '' : 'disabled'}>整理我的檔案</button><a class="btn ghost" href="#/write">先不用，往下寫</a></div></div>`;
 }
-// 2026-12-02 第 26 版 三-5b：課只留在頂欄「上課」頁，學習歷程頁不再列（owner 12-02「全部照推薦」）
-function lessonsCard() {
-  return '';
-}
 function renderMine() {
   if (location.hash !== '#/mine' || !S.mine) return;
-  if (S.mine.inv) { const y0 = window.scrollY; view(invHtml()); window.scrollTo(0, y0); return; }   // 11-13 第 35 條：「老師排的課」移進 invHtml，放在 N、O、P、Q 自述那一區前面
+  if (S.mine.inv) {
+    const y0 = window.scrollY; view(invHtml()); window.scrollTo(0, y0);
+    if (S.mine.official && window.NX && NX.originalVersions) requestAnimationFrame(() => 'ABCDEFGHIJKLM'.split('').forEach((materialCode) => {
+      const host = document.getElementById('ov-material-' + materialCode);
+      if (host) NX.originalVersions.mountMaterial({ materialCode, host });
+    }));
+    return;
+  }   // 11-13 第 35 條：「老師排的課」移進 invHtml，放在 N、O、P、Q 自述那一區前面
   const st = mineStage(); let html;
   if (st === 'ask') html = `<div class="card"><h2>你手上有什麼？</h2></div>${qBlock(1)}${qBlock(2)}${askFoot()}`;
   else if (st === 'submit') html = submitBlock();
@@ -120,7 +123,6 @@ function renderMine() {
   else if (st === 'blank') html = '<div class="card active"><h2>好，我們從聊開始</h2><p style="margin:0 0 10px">會先問你做過的事，你想到什麼說什麼。</p><a class="btn" href="#/write">開始</a></div>';
   else html = parseBlock();
   if (st !== 'ask' && !noMatFiles()) html += '<div class="card"><button type="button" class="btn ghost sm" data-act="mineReset">重新回答這兩個問題</button></div>';   // 「還沒收到檔案」那張卡自己就有回去丟的鈕，不再多放一顆
-  html += lessonsCard();
   const y = window.scrollY; view(html); window.scrollTo(0, y);
 }
 ACT.qpick = (el) => {
@@ -136,22 +138,23 @@ const CLOUD_FILE_TYPES = { docx: 'application/vnd.openxmlformats-officedocument.
 const uploadExt = (file) => ((file.name || '').split('.').pop() || '').toLowerCase();
 const uploadErr = (e) => String((e && (e.code || e.message)) || e || 'UNKNOWN');
 const QUOTA_WARN_RATIO = 0.8;
-function quotaLimit(value, fallback) {
-  const n = Number(value); return Number.isFinite(n) && n > 0 ? n : fallback;
+function quotaLimit(value) {
+  const n = Number(value); return Number.isFinite(n) && n > 0 ? n : 0;
 }
 function quotaState(q) {
-  const maxFiles = quotaLimit(q && q.maxFiles, 50), maxBytes = quotaLimit(q && q.maxBytes, 104857600);
+  const maxFiles = quotaLimit(q && q.maxFiles), maxBytes = quotaLimit(q && q.maxBytes);
   const files = Math.max(0, Number((q && q.files) || 0)), bytes = Math.max(0, Number((q && q.bytes) || 0));
-  const full = files >= maxFiles || bytes >= maxBytes;
-  const atWarnRatio = files >= maxFiles * QUOTA_WARN_RATIO || bytes >= maxBytes * QUOTA_WARN_RATIO;
-  return { files, bytes, maxFiles, maxBytes, full, atWarnRatio, warning: full ? '空間滿了，不能再傳新檔；需要的話可以問老師。' : atWarnRatio ? '空間快滿了。滿了就不能再傳新檔；需要的話可以問老師。' : '' };
+  const full = !!(q && q.full) || (!!maxFiles && files >= maxFiles) || (!!maxBytes && bytes >= maxBytes);
+  const atWarnRatio = !full && (!!(q && q.warn) || (!!maxFiles && files >= maxFiles * QUOTA_WARN_RATIO) || (!!maxBytes && bytes >= maxBytes * QUOTA_WARN_RATIO));
+  return { files, bytes, maxFiles, maxBytes, full, atWarnRatio, warning: full ? '請先刪掉舊版本再傳' : atWarnRatio ? '空間快滿了，請刪掉不用的舊版本' : '' };
 }
 const uploadQuotaHtml = () => {
   if (LOCAL_SERVER) return '';
   const q = (S.mine || {}).quota;
   if (!q || q.ok === false) return '<div class="muted small">雲端用量讀取中或暫時讀不到。</div>';
   const s = quotaState(q);
-  return `<div class="muted small">已用 ${s.files}／${s.maxFiles} 份、${(s.bytes / 1048576).toFixed(1)} MB／${(s.maxBytes / 1048576).toFixed(1)} MB</div>${s.warning ? `<div class="small" style="color:var(--warn)">${s.warning}</div>` : ''}`;
+  const mb = (n) => { const x = n / 1048576; return Number.isInteger(x) ? String(x) : x.toFixed(1); };
+  return `<div class="muted small">已用 ${mb(s.bytes)} MB／${mb(s.maxBytes)} MB（${s.files}／${s.maxFiles} 份） <button type="button" class="btn sm ghost" data-act="ovOpenAll">管理版本</button></div>${s.warning ? `<div class="small" style="color:var(--warn)">${s.warning}</div>` : ''}`;
 };
 async function refreshUploadQuota() {
   if (LOCAL_SERVER) return null;
@@ -194,7 +197,7 @@ async function uploadFile(file, kind, nopqType) {
   if (!j) return { ok: false, error: res.status === 404 ? 'NO_UPLOAD' : 'NET' };
   return j;
 }
-const UP_ERR = { NET: '傳不上去，請稍後再試。', NO_UPLOAD: '這裡目前還不能丟檔案，請改用「貼文字」。', FILE_TYPE: '只收 Word、PDF、文字檔、JPG、PNG。', FILE_TOO_LARGE: '單一檔案超過 10 MB，請換一份較小的檔案。', CLOUD_FILES_CONSENT: '這個帳號還沒開放把檔案存到雲端（要家長同意書上的那一項）。可以先改用貼上文字。', QUOTA_FULL: '空間滿了，不能再傳新檔；需要的話可以問老師。', QUOTA_READ: '讀不到雲端用量，請稍後再試。' };
+const UP_ERR = { NET: '傳不上去，請稍後再試。', NO_UPLOAD: '這裡目前還不能丟檔案，請改用「貼文字」。', FILE_TYPE: '只收 Word、PDF、文字檔、JPG、PNG。', FILE_TOO_LARGE: '單一檔案超過 10 MB，請換一份較小的檔案。', CLOUD_FILES_CONSENT: '這個帳號還沒開放把檔案存到雲端（要家長同意書上的那一項）。可以先改用貼上文字。', QUOTA_FULL: '請先刪掉舊版本再傳', QUOTA_READ: '讀不到雲端用量，請稍後再試。' };
 IN.file = (el) => uploadMany(+el.dataset.n, Array.from(el.files || []));
 const dropZone = (ev) => (ev.target && ev.target.closest ? ev.target.closest('.drop') : null);
 document.addEventListener('dragover', (ev) => { const z = dropZone(ev); if (z) { ev.preventDefault(); z.classList.add('over'); } });
@@ -211,7 +214,7 @@ async function uploadMany(n, files) {
     if (!LOCAL_SERVER && f.size > 10485760) { toast(f.name + ' 超過 10 MB，傳不上去。', true); continue; }
     m.busy = 'q' + n; m.msg = '傳上去中：' + f.name; renderMine();
     const r = await uploadFile(f, draft ? 'draft' : 'portfolio', type);
-    if (r.ok) { (draft ? m.drafts : m.mats).push({ id: r.fileAssetId, name: f.name, len: r.textLength || 0, hint: r.hint || '', type, hasOriginal: true }); if (r.emptyText) toast('檔案存好了。這份讀不到文字，老師會看原檔。'); if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了'); } }
+    if (r.ok) { (draft ? m.drafts : m.mats).push({ id: r.fileAssetId, name: f.name, len: r.textLength || 0, hint: r.hint || '', type, hasOriginal: true }); if (r.emptyText) toast('檔案存好了。這份讀不到文字，老師會看原檔。'); if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了，請刪掉不用的舊版本'); if (window.NX && NX.originalVersions) NX.originalVersions.openAll(); } }
     else if (r.error === 'STORAGE_UPLOAD') toast('檔案傳不上去（' + r.detail + '）。', true);
     else if (r.error === 'REGISTER_AFTER_UPLOAD') toast('檔案已經放上去了，但沒登記成功（' + r.detail + '）。', true);
     else toast(UP_ERR[r.error] || (r.detail ? '傳不上去（' + r.detail + '）。' : errText(r)), true);
@@ -393,20 +396,15 @@ function invSumHtml() {
 }
 ACT.invJump = (el) => { const c = $('inv-' + el.dataset.k); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 function invHtml() { return S.mine.official ? invHtml3() : invHtmlOld(); }   // 11-21 第三步：後端有 28v 才換新版面
-function invUnclassHtml(none, W) {
-  const opts = INV_KINDS.filter((x) => x.k !== 'statement').map((x) => `<option value="${x.k}">${esc(x.name)}</option>`).join('');
-  return `<div class="card"><h2>還沒分類的（${none.length}）</h2><p class="muted small" style="margin:0 0 6px">之前上傳的檔，選一下是哪一類。</p><table><thead><tr><th>檔案</th><th>類別</th></tr></thead><tbody>${none.map((it) => `<tr><td>${esc(it.name)}</td><td><select data-in="invKind" data-id="${esc(it.id)}" aria-label="這份是哪一類"><option value="">${esc(W || '選類別')}</option>${opts}</select></td></tr>`).join('')}</tbody></table></div>`;
-}
 function invHtmlOld() {
   const m = S.mine, inv = m.inv, none = inv._none || [];
   const nMat = (inv.courseResult || []).length + (inv.diverse || []).length, nSt = (inv.statement || []).length;
   // 11-13 第 35 條（USER 原話「NOPQ集中到最後面」）：N、O、P、Q 自述那一區排到這一頁最後面（後面只剩收起來的與「盤點好了」）
   return scanResultCard12() + invSumHtml()
     + INV_KINDS.filter((kd) => kd.k !== 'statement').map(invKindCard).join('')
-    + (none.length ? invUnclassHtml(none, '選類別') : '')
+    + (none.length ? `<div class="card"><h2>還沒分類的（${none.length}）</h2><p class="muted small" style="margin:0 0 6px">之前上傳的檔，選一下是哪一類。</p>${none.map((it) => `<div class="doc-row"><span class="dmain">${esc(it.name)}</span><select data-in="invKind" data-id="${esc(it.id)}" aria-label="這份是哪一類"><option value="">選類別</option>${INV_KINDS.map((x) => `<option value="${x.k}">${esc(x.name)}</option>`).join('')}</select></div>`).join('')}</div>` : '')
     + (m.items && m.items.length ? `<div class="card"><h2>從你的檔案整理出 ${m.items.length} 件事</h2><p class="muted small" style="margin:0 0 6px">系統整理的，老師還沒逐字看過。</p>${m.items.map(matRow).join('')}</div>` : '')
-    + lessonsCard()
-    + '<div class="card"><a class="btn ghost" href="#/write">撰寫NOPQ</a></div>'
+    + INV_KINDS.filter((kd) => kd.k === 'statement').map(invKindCard).join('')
     + invHiddenHtml()
     + invFoot12();   // 2026-11-24 A13 W12-15：〔讀我的檔案〕併進〔盤點好了〕，見 invFoot12
 }
@@ -496,7 +494,7 @@ IN.invSwapFile = async (el) => {
   const r = await uploadFile(f, old && old.kindKey === 'statement' ? 'draft' : 'portfolio', old && old.kindKey === 'statement' ? old.type || '' : '');
   m.busy = ''; m.msg = '';
   if (!r.ok) { toast(r.error === 'STORAGE_UPLOAD' ? '檔案傳不上去（' + r.detail + '）。' : r.error === 'REGISTER_AFTER_UPLOAD' ? '檔案已經放上去了，但沒登記成功（' + r.detail + '）。' : (UP_ERR[r.error] || errText(r)), true); renderMine(); return; }
-  if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了'); }
+  if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了，請刪掉不用的舊版本'); if (window.NX && NX.originalVersions) NX.originalVersions.openAll(); }
   if (await invSwapTo(sw.id, r.fileAssetId)) { m.invSwap = null; toast(swapMsg(old)); }
   await invLoad(); renderMine();
 };
@@ -526,13 +524,13 @@ async function invTag(id, kind, title, self) {
   if (!r.ok) toast('檔案已儲存，但分類沒有儲存成功，等一下在「還沒分類的」再選一次。', true);
 }
 IN.invFile = async (el) => {
-  const m = invMine(), k = el.dataset.k, files = Array.from(el.files || []); if (!files.length) return;
+  const m = invMine(), k = el.dataset.k, code = el.dataset.code || null, files = Array.from(el.files || []); if (!files.length) return;
   const statement = k === 'statement', type = statement ? m.invType : '';
   for (const f of files) {
     if (!LOCAL_SERVER && f.size > 10485760) { toast(f.name + ' 超過 10 MB，傳不上去。', true); continue; }
     m.busy = 'inv:' + k; m.msg = '傳上去中：' + f.name; renderMine();
     const r = await uploadFile(f, statement ? 'draft' : 'portfolio', type);
-    if (r.ok) { await invTag(r.fileAssetId, k, f.name.replace(/\.[^.]+$/, ''), false); if (r.emptyText) toast('檔案存好了。這份讀不到文字，老師會看原檔。'); if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了'); } }
+    if (r.ok) { await invTag(r.fileAssetId, k, f.name.replace(/\.[^.]+$/, ''), false); if (code) await call('set_inventory_code', { p_file_asset_id: r.fileAssetId, p_kind: k, p_code: code }, { quiet: true }).catch(() => null); if (r.emptyText) toast('檔案存好了。這份讀不到文字，老師會看原檔。'); if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了'); } }
     else toast(r.error === 'STORAGE_UPLOAD' ? '檔案傳不上去（' + r.detail + '）。' : r.error === 'REGISTER_AFTER_UPLOAD' ? '檔案已經放上去了，但沒登記成功（' + r.detail + '）。' : (UP_ERR[r.error] || errText(r)), true);
   }
   m.busy = ''; m.msg = ''; await invLoad(); renderMine();
@@ -703,20 +701,24 @@ function invPicks3() {
   });
   return `<div class="card" id="inv-picks"><h2>${esc(W.miPicksTitle)}</h2><p class="muted small" style="margin:0 0 6px">${esc(W.miPicksIntro)}</p>${rows.join('')}</div>`;
 }
+function invCodeRows() {
+  const m = S.mine, off = m.official, inv = m.inv, kindOf = (c) => c === 'A' ? 'courseRecord' : c <= 'E' ? 'courseResult' : 'diverse';
+  return 'ABCDEFGHIJKLM'.split('').map((code) => {
+    const k = kindOf(code), kd = INV_KINDS.find((x) => x.k === k), items = (inv[k] || []).filter((x) => x.code === code);
+    const name = NG.offName(off, code), label = esc(code + ' ' + name);
+    const versions = `<div id="ov-material-${code}"></div>`;
+    if (items.length) return `<section class="inv-code-row"><b>${label}</b>${items.map((x) => invRow3(x, kd)).join('')}${versions}</section>`;
+    return `<section class="inv-code-row inv-code-empty"><b>${label}</b><label class="btn sm ghost">上傳檔案<input type="file" data-in="invFile" data-k="${k}" data-code="${code}" multiple accept=".docx,.pdf,.txt,.md,.jpg,.jpeg,.png" style="display:none"></label>${versions}</section>`;
+  }).join('');
+}
 function invHtml3() {
-  const m = S.mine, inv = m.inv, none = inv._none || [], W = W3();
-  const KD = (k) => INV_KINDS.find((x) => x.k === k), total = ['courseRecord', 'courseResult', 'diverse'].reduce((a, k) => a + (inv[k] || []).length, 0);
-  let top = `<div class="card" id="inv-top"><h2>${esc(W.miTop)}</h2><p class="muted small" style="margin:0 0 6px">${esc(W.miTopIntro)}</p>${m.hasTeacher ? `<p class="small" style="margin:0 0 6px">${esc(W.miTeacherSees)}</p>` : ''}`;
-  if (!total && !none.length) top += `<p>${esc(W.miEmpty)}</p>`;
-  top += invGroup3(KD('courseRecord'), '', null) + invGroup3(KD('courseResult'), '課程學習成果（B–E）', '課程學習成果') + invGroup3(KD('diverse'), '多元表現（F–M）', '多元表現');
-  if (none.length) top += invUnclassHtml(none, W.miPickKind);
+  const m = S.mine, inv = m.inv, none = (inv._none || []).concat(['courseRecord', 'courseResult', 'diverse'].flatMap((k) => (inv[k] || []).filter((x) => !x.code))), W = W3();
+  let top = `<div class="card" id="inv-top"><h2>${esc(W.miTop)}</h2><div class="inv-code-list">${invCodeRows()}</div>`;
+  if (none.length) top += `<h3 style="margin:12px 0 2px">${esc(f3('miUnclassified', { n: none.length }))}</h3><p class="muted small">${esc(W.miUnclassHint)}</p>${none.map((it) => invRow3(it, INV_KINDS.find((x) => x.k === it.kind) || INV_KINDS[1])).join('')}`;
   top += '</div>';
-  const nMat = (inv.courseResult || []).length + (inv.diverse || []).length;
-  return scanResultCard12() + `<div class="card active"><h2>${esc(W.miTitle)}</h2>${W.miIntro ? `<p style="margin:0">${esc(W.miIntro)}</p>` : ''}${whereToGet12()}</div>`
-    + top
-    + '<div class="card"><a class="btn ghost" href="#/hand">勾選要交的件，到交件頁</a></div>'
+  return scanResultCard12() + top + `<div class="card"><a href="#/write">各系要勾的件，請到「撰寫NOPQ」</a></div>`
     + (m.items && m.items.length ? `<div class="card"><h2>從你的檔案整理出 ${m.items.length} 件事</h2><p class="muted small" style="margin:0 0 6px">系統整理的，老師還沒逐字看過。</p>${m.items.map(matRow).join('')}</div>` : '')
-    + lessonsCard() + invHiddenHtml() + invFoot12();
+    + invHiddenHtml() + invFoot12();
 }
 // 畫面②的動作
 const invFind3 = (id) => { const inv = (S.mine && S.mine.inv) || {}; for (const k of Object.keys(inv)) { const x = (inv[k] || []).find((y) => String(y.id) === String(id)); if (x) return x; } return null; };

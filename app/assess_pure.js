@@ -6,7 +6,7 @@
 var LP = { safe: '保底', reach: '正常', dream: '夢幻' };
 var ORDER = ['chi', 'eng', 'math_a', 'math_b', 'soc', 'sci', 'nat'];
 var SUBJ = { chi: '國', eng: '英', math_a: '數A', math_b: '數B', soc: '社', sci: '自', nat: '自' };
-var YEARS = ['111', '112', '113', '114', '115'];
+var YEARS = ['115', '116'];
 // owner 2026-11-09 原句（第 15 條）；與 score_new.js 的 GROUP_WARN 同一句，離線測試比對兩邊一致
 var GROUP_WARN = '你選了超過 3 個學群。不同學群要的學習歷程差很多，可能準備不完，先看看你手上的學習歷程夠不夠。';
 
@@ -67,7 +67,7 @@ var NORANGE = {
   changed: { head: '今年標準有變', line: '這系今年的第一階段標準跟去年不一樣，拿去年的分數比不準，先不給範圍。' },
   missing: { head: '沒考這個系要看的科目', line: '' },
   otherExam: { head: '要看 APCS 或術科', line: '這系第一階段要看 APCS 或術科成績，學測級分算不出來，不給範圍。' },
-  mathRule: { head: '資格規則待確認', line: '這系檢定數A、數B 都有列，你只過了其中一科。要兩科都過，還是過一科就行，請找老師一起對簡章。' },
+  mathRule: { head: '資格規則請查簡章', line: '這系檢定數A、數B 都有列，你只過了其中一科。要兩科都過，還是過一科就行，請找老師一起對簡章。' },
   fail: { head: '檢定或英聽未達', line: '這版成績沒過這系 115 年第一階段的檢定標準，要先補到檢定才有機會。' }
 };
 function tierLine(tier, pred, range, why) {
@@ -135,18 +135,20 @@ function equivLine(pred) {
   return '';
 }
 
-// 門檻走勢 111→115（只列基準年有門檻的科目；沒有那年資料寫「—」）
+// 歷年顯示只留 115 實際通過分數與 116 今年簡章；116 尚無實際通過分數。
 function trendLine(hist, pred) {
   if (!hist || !pred) return '';
   if (pred.passStandard) {
     var ks = ORDER.filter(function (k) { return pred.passStandard[k] != null && !(k === 'sci' && pred.passStandard.nat != null); }).slice(0, 3);
     if (!ks.length) return '';
-    return '門檻走勢（111→115）：' + ks.map(function (k) {
-      return SUBJ[k] + ' ' + YEARS.map(function (y) { var ps = hist[y] && hist[y].passStandard; return ps && ps[k] != null ? num(ps[k]) : '—'; }).join('／');
+    return '門檻資料（115／116）：' + ks.map(function (k) {
+      var ps = hist['115'] && hist['115'].passStandard;
+      return SUBJ[k] + ' ' + (ps && ps[k] != null ? num(ps[k]) : '—') + '／116 尚無實際通過分數';
     }).join('；');
   }
   if (pred.passTotal != null) {
-    return '門檻走勢（111→115，加權總分）：' + YEARS.map(function (y) { var t = hist[y] && hist[y].passTotal; return t != null ? num(t) : '—'; }).join('／');
+    var t = hist['115'] && hist['115'].passTotal;
+    return '門檻資料（115／116，加權總分）：' + (t != null ? num(t) : '—') + '／116 尚無實際通過分數';
   }
   return '';
 }
@@ -172,7 +174,7 @@ function facts116Line(has116, y116) {
 
 // 一張系卡的全部文字（評估頁畫面與 AI 輸入共用）。d＝CAAC_DEPTS 一筆；cls＝classify() 結果（退回用）；hist＝CAAC_HISTORY[d.id]；
 // s1＝這版成績的狀態：舊呼叫傳 true／false（過不過 115 第一階段檢定）；2026-11-12 起傳引擎 assessDept 的 {status, missing}
-//    （fail／missing／mathRule＝第一階段過不了或待確認；nodata／checkOnly／dataFlag／changed＝不給範圍；ok＝照範圍）。
+//    （fail／missing／mathRule＝第一階段過不了或需查簡章；nodata／checkOnly／dataFlag／changed＝不給範圍；ok＝照範圍）。
 //    非 ok 一律不給範圍（不拿部分科目或待校的數字硬算）。
 function deptCard(d, pred, cls, hist, has116, y116, s1) {
   var st = s1 === false ? 'fail' : (s1 && typeof s1 === 'object' && s1.status) || 'ok';

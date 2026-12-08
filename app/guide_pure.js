@@ -32,7 +32,21 @@ function s2Facts(s2) {
   var items = (s2 && s2.items) || [], rev = items.find(function (x) { return /審查/.test(x.name || ''); });
   return { hasReview: !!rev, reviewPct: rev ? rev.pct : null,
     written: !!(s2 && s2.hasWritten) || items.some(function (x) { return /筆試/.test(x.name || ''); }),
-    interview: !!(s2 && s2.hasInterview) || items.some(function (x) { return /面試|口試|面談|晤談|座談/.test(x.name || ''); }) };
+    interview: !!(s2 && s2.hasInterview) || items.some(function (x) { return /面試|口試/.test(x.name || ''); }) };
+}
+function examMethodHtml(it) {
+  var em = it && it.stage2 && it.stage2.examMethod;
+  if (!em || em.needsReview || !Array.isArray(em.items)) return '';
+  var items = em.items.filter(function (x) { return x && x.name && x.pct != null && x.pct !== '' && x.pct !== '--'; });
+  if (!items.length) return '';
+  var names = function (xs) { return (Array.isArray(xs) ? xs : []).filter(function (x) { return typeof x === 'string' && x; }); };
+  var written = names(em.writtenSubjects), interview = names(em.interviewForms);
+  var h = '<section class="exam-method"><b>二階考試方法</b><div class="exam-items">';
+  h += items.map(function (x) { return '<div class="exam-row"><span>' + esc(x.name) + '</span><span>' + esc(x.pct) + '</span></div>'; }).join('');
+  h += '</div>';
+  if (written.length) h += '<div class="exam-detail">筆試：' + esc(written.join('、')) + '</div>';
+  if (interview.length) h += '<div class="exam-detail">面試／口試：' + esc(interview.join('、')) + '</div>';
+  return h + '</section>';
 }
 function snapPill(s) { return s && s.code && LPN[s.code] ? '<span class="lp ' + esc(s.code) + '">' + LPN[s.code] + '</span>' : ''; }
 // 一系的指引：有沒有、是哪一態。missing＝學校沒公開或還沒整理（guide 為 null 或 guideSource 是 missing）
@@ -79,8 +93,8 @@ var WORDS = {
   sameCell: '學校把 {codes} 寫在同一格',   // 共用的說明（appliesTo 兩項以上）後面的小標記（11-18 主線第三次裁定定稿）
   focusAsk: '這一篇要回答（自述要答）',
   // 寫稿頁（主線 11-17 驗收 P3）：有對照點（項目層給的題目）才說「照題目寫」「一條一條對照」；沒有就換成下面這幾句
-  pqDraftOpen: '照這系的題目寫。寫一段按「儲存」，確定了按「交給老師」。也可以用檔案帶入（Word、PDF、文字檔）。帶入的是檔裡的文字，原檔老師看不到。',
-  pqDraftOpenNone: '寫一段按「儲存」，確定了按「交給老師」。也可以用檔案帶入（Word、PDF、文字檔）。帶入的是檔裡的文字，原檔老師看不到。',
+  pqDraftOpen: '照這系的題目寫。寫一段按「儲存」，確定了按「交給老師」。也可以用檔案帶入（Word、PDF、文字檔）。',
+  pqDraftOpenNone: '寫一段按「儲存」，確定了按「交給老師」。也可以用檔案帶入（Word、PDF、文字檔）。',
   focusNote: '交給老師之前，一條一條對照，確認每一點都寫到了。老師批改時也會對照這幾點。',
   focusNoteMulti: '交給老師之前，對照一下每一系要的都寫到了沒。老師批改時也會對照這幾點。',
   focusNoteNone: '寫好交給老師，老師會幫你看有沒有寫到。',
@@ -124,7 +138,7 @@ var WORDS = {
   dpListed: '這一系的簡章列了：{list}', dpPickedTitle: '我打算勾的（{n}／{limit}）', dpPickedFull: '我打算勾的（{limit}／{limit}，滿了）',
   dpPickedNoLimit: '我打算勾的（{n}）', dpUnpickedTitle: '還沒勾的（{m}）',
   dpUp: '上移', dpDown: '下移', dpRemove: '拿掉', dpPickBtn: '勾這件',
-  noCode: '交件代碼還沒有', noCodeHint: '可以先勾。標了代碼，老師比較好幫你看。', dpNotListed: '這一系的簡章沒列 {code}。',
+  noCode: '還沒標代碼', noCodeHint: '可以先勾。標了代碼，老師比較好幫你看。', dpNotListed: '這一系的簡章沒列 {code}。',
   dpOver: '{group}每系最多勾 {limit} 件，你已經勾滿了。想換這一件，先從上面拿掉一件。',
   dpOverLowered: '上限改成 {limit} 件了，你現在勾了 {n} 件。請拿掉 {k} 件。',
   dpEmptyAll: '你還沒把學校系統裡的東西放進來。放進來，老師才能幫你挑。', dpGoPut: '去放',
@@ -192,7 +206,7 @@ function guideSummary(items) {
   if (nosplit) parts.push(fill(WORDS.sumNone, { c: nosplit }));
   if (miss) parts.push(fill(WORDS.sumMissing, { c: miss }));
   var fs = items.map(factsOf), w = fs.filter(function (x) { return x.written; }).length, iv = fs.filter(function (x) { return x.interview; }).length;
-  var exam = (w ? w + ' 系有筆試' : '沒有筆試') + '、' + (iv ? iv + ' 系有面試／口試' : '沒有面試／口試');
+  var exam = (w ? w + ' 系有筆試' : '沒有筆試') + '、' + (iv ? iv + ' 系有面試' : '沒有面試');
   return (parts.length ? parts.join('，') + '；' : '') + exam + '。';
 }
 function limitText(l) {
@@ -218,7 +232,7 @@ function digestRows(it) {
   if (f.hasReview && f.reviewPct != null) {
     add('二階審查資料占 ' + f.reviewPct + '%' + (gs == null ? '' : f.reviewPct > gs ? '，比學測（' + gs + '%）還重，書面資料要花心思' : f.reviewPct === gs ? '，跟學測一樣重' : '，學測占 ' + gs + '%') + '。', s2y);
   }
-  var ex1 = [f.written ? '筆試' : '', f.interview ? '面試／口試' : ''].filter(Boolean);
+  var ex1 = [f.written ? '筆試' : '', f.interview ? '面試' : ''].filter(Boolean);
   if (ex1.length) add('這系另外有' + ex1.join('和') + '。', s2y);
   if (gi) {
     var gy6 = giYear(gi) + ' 簡章', rs = gi.items.filter(function (x) { return x && x.code > 'Q'; });
@@ -437,7 +451,7 @@ function focusHasPoints(f) {
 function offGroup(off, g) { var gs = off && Array.isArray(off.groups) ? off.groups : null; if (!gs) return null; return gs.filter(function (x) { return x && x.groupName === g; })[0] || { groupName: g, pickLimit: null }; }
 function offLimit(off, g) { var x = offGroup(off, g); return x ? (x.pickLimit == null ? null : x.pickLimit) : undefined; }   // undefined＝不知道（舊後端）、null＝還沒公告
 function offItem(off, code) { var it = off && Array.isArray(off.items) ? off.items.filter(function (x) { return x && x.code === code; })[0] : null; return it || null; }
-function offName(off, code) { var it = offItem(off, code); if (it) return it.status === 'pending' ? code : code + ' ' + it.shortName; return codeName(code) || code; }   // 待確認只顯示代碼
+function offName(off, code) { var it = offItem(off, code); if (it) return it.status === 'pending' ? code : code + ' ' + it.shortName; return codeName(code) || code; }   // pending 只顯示代碼
 function limitLine(off, g, picked) {
   var lim = offLimit(off, g); if (lim === undefined) return '';
   var n = picked && picked[g] != null ? picked[g] : null;
@@ -511,15 +525,15 @@ function renderStar(s) {
 function renderGuideCard(it, star, o) {   // o.docs＝學生的稿（me_home docs；11-20 起 R 以後要寫的那一項放開始寫／繼續寫）
   var f = factsOf(it), g = hasGuide(it) ? it.guide : null, name = (it.schoolName || '') + ' ' + (it.name || ''), liveCode = o && o.verdictByDept && o.verdictByDept[String(it.deptCode)], liveReason = !liveCode && o && o.reasonByDept && o.reasonByDept[String(it.deptCode)];
   var h = '<div class="need guide-card"><div class="row spread"><b>' + esc(it.rank) + '. ' + esc(name.trim()) + '</b>' + (liveCode ? snapPill({ code: liveCode }) : (liveReason ? '<span class="muted small">' + esc(liveReason) + '</span>' : '')) + '</div>'
-    + (o && o.deadlineByDept && o.deadlineByDept[String(it.deptCode)] ? '<div class="gline"><span class="k">截止日　</span>' + esc(o.deadlineByDept[String(it.deptCode)]) + '</div>' : '')
-    + '<div class="gline"><span class="k">NOPQ　</span>' + needLine(it) + '</div><div class="gline"><span class="k">代碼　</span>' + esc(it.deptCode || '還沒有') + '</div><details class="more"><summary>參考資料</summary>'
-    + renderItems116(it, o) + renderDigest(it)
+    + (o && o.deadlineByDept && o.deadlineByDept[String(it.deptCode)] ? '<div class="muted small">' + esc(o.deadlineByDept[String(it.deptCode)]) + '</div>' : '')
+    + renderItems116(it, o)
+    + renderDigest(it)
     + '<div class="facts"><span><span class="k">審查資料</span>' + (f.hasReview ? (f.reviewPct != null ? esc(f.reviewPct) + '%' : '有') : '沒有') + '</span><span><span class="k">筆試</span>' + (f.written ? '有' : '沒有')
-    + '</span><span><span class="k">面試／口試</span>' + (f.interview ? '有' : '沒有') + '</span><span><span class="k">名額</span>' + (it.quota != null ? esc(it.quota) : '—') + '</span></div>'
-    + '<div class="muted small">二階：' + esc(s2Line(it.stage2)) + (it.stage2 && it.stage2.source === 'cac-apply116' ? yrTag('116 簡章') : '') + '</div>' + rules116Html(it) + renderStar(star);
+    + '</span><span><span class="k">面試</span>' + (f.interview ? '有' : '沒有') + '</span><span><span class="k">名額</span>' + (it.quota != null ? esc(it.quota) : '—') + '</span></div>'
+    + '<div class="muted small">二階：' + esc(s2Line(it.stage2)) + (it.stage2 && it.stage2.source === 'cac-apply116' ? yrTag('116 簡章') : '') + '</div>' + examMethodHtml(it) + rules116Html(it) + renderStar(star);
   if (!g) {
     var rules = safeUrl(it.rulesUrl);
-    return h + '<div class="gline">' + esc(WORDS.noGuide) + (rules ? ' <a href="' + esc(rules) + '" target="_blank" rel="noopener noreferrer">' + '簡章原文裡這個系那一段</a>' : '') + '</div></details></div>';
+    return h + '<div class="gline">' + esc(WORDS.noGuide) + (rules ? ' <a href="' + esc(rules) + '" target="_blank" rel="noopener noreferrer">' + '簡章原文裡這個系那一段</a>' : '') + '</div></div>';
   }
   var src = g.source || {}, shared = Array.isArray(src.coversDepts) && src.coversDepts.length > 1, gy = (g.year || 115) + ' 學校指引';
   // 「要交」這一行依 116 簡章與去年指引兩個來源（字樣自帶來源，不另標年份）
@@ -530,7 +544,7 @@ function renderGuideCard(it, star, o) {   // o.docs＝學生的稿（me_home doc
   if (unchecked(g)) h += '<div class="gline g115">' + esc(fill(WORDS.uncheckedLine, { y: y115 })) + (url ? ' <a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(WORDS.officialLink) + '</a>' : '　' + esc(WORDS.officialMissing)) + yrTag(gy) + '</div>';
   else if (url) h += '<div class="gline"><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc((sn + ' ' + dn).trim() + ' ' + y115 + ' 學年度審查資料準備指引（官方）') + '</a></div>';
   else h += '<div class="gline muted">' + esc(WORDS.officialMissing) + '</div>';
-  return h + '</details></div>';
+  return h + '</div>';
 }
 // 新作落點分析「這系在做什麼」（2026-11-09 設計稿 §4.1、§4.3①）：只用專案裡已有、查得到出處的資料拼句；
 // 2026-12-02 起：系網介紹由 AI 讀系網後重寫、附來源連結（owner 12-01 20:17「AI 讀後重寫，後面附連結當引述」）；沒稿就照實寫沒有，不自己編。d＝CAAC_DEPTS 一筆；info＝dept_info 的一筆（可為 null）；has116＝示範庫有沒有匯 116。
@@ -611,7 +625,7 @@ function focusDiffHtml(diff, o) {
   if (some || chk) h += '<div class="fsec dzone dz-some">' + some + chk + '</div>';
   return h || '<p class="small dnone" style="margin:0 0 6px">' + esc(t.none) + '</p>';
 }
-  root.NG = { stepFor: stepFor, isReturnedDraft: isReturnedDraft, STEP: STEP, diffZones: diffZones, focusDiffHtml: focusDiffHtml, isQ: isQ, mergeQuotes: mergeQuotes, offGroup: offGroup, offLimit: offLimit, offItem: offItem, offName: offName, limitLine: limitLine, CAC_NAMES: CAC_NAMES,codeName: codeName, pqGuideHtml: pqGuideHtml, sameCellTag: sameCellTag, DOC_SHORT: DOC_SHORT, WORDS: WORDS, fill: fill, needOf: needOf, needPill: needPill, isListed: isListed, srcLabel: srcLabel, unchecked: unchecked, focusDeptHtml: focusDeptHtml, focusUncShown: focusUncShown, is116Prompt: is116Prompt, focusHasPoints: focusHasPoints, needLine: needLine, gi116: gi116, zones116: zones116, itemName: itemName, prompt116: prompt116, renderItems116: renderItems116, renderZones116: renderZones116, digestRows: digestRows, yrTag: yrTag, renderStar: renderStar, selfRules: selfRules, needsAiStatement: needsAiStatement, rules116Html: rules116Html, deptIntroLines: deptIntroLines, renderDeptIntro: renderDeptIntro, esc: esc, safeUrl: safeUrl, s2Line: s2Line, s2Facts: s2Facts, snapPill: snapPill, hasGuide: hasGuide, reqState: reqState, factsOf: factsOf, guideSummary: guideSummary, limitText: limitText, digestLines: digestLines, renderDigest: renderDigest, renderGuideCard: renderGuideCard };
+  root.NG = { stepFor: stepFor, isReturnedDraft: isReturnedDraft, STEP: STEP, diffZones: diffZones, focusDiffHtml: focusDiffHtml, isQ: isQ, mergeQuotes: mergeQuotes, offGroup: offGroup, offLimit: offLimit, offItem: offItem, offName: offName, limitLine: limitLine, CAC_NAMES: CAC_NAMES,codeName: codeName, pqGuideHtml: pqGuideHtml, sameCellTag: sameCellTag, DOC_SHORT: DOC_SHORT, WORDS: WORDS, fill: fill, needOf: needOf, needPill: needPill, isListed: isListed, srcLabel: srcLabel, unchecked: unchecked, focusDeptHtml: focusDeptHtml, focusUncShown: focusUncShown, is116Prompt: is116Prompt, focusHasPoints: focusHasPoints, needLine: needLine, gi116: gi116, zones116: zones116, itemName: itemName, prompt116: prompt116, renderItems116: renderItems116, renderZones116: renderZones116, digestRows: digestRows, yrTag: yrTag, renderStar: renderStar, selfRules: selfRules, needsAiStatement: needsAiStatement, rules116Html: rules116Html, deptIntroLines: deptIntroLines, renderDeptIntro: renderDeptIntro, esc: esc, safeUrl: safeUrl, s2Line: s2Line, s2Facts: s2Facts, examMethodHtml: examMethodHtml, snapPill: snapPill, hasGuide: hasGuide, reqState: reqState, factsOf: factsOf, guideSummary: guideSummary, limitText: limitText, digestLines: digestLines, renderDigest: renderDigest, renderGuideCard: renderGuideCard };
   root.NG.splitList = splitList; root.NG.listHtml = listHtml; root.NG.yearNoteHtml = yearNoteHtml;   // 2026-11-28 學校指引拆條列
   root.NG.STATE_TEXT = NOPQ_STATE_TEXT; root.NG.stateText = nopqStateText;   // 2026-11-28 用詞表 v0.1 C 組：稿的狀態字
 })(typeof window !== 'undefined' ? window : globalThis);

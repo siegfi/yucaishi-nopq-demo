@@ -92,11 +92,10 @@
   </form>
 </div>
 <div id="app" class="hidden">
-  <header class="top"><a class="brand" href="#/"><span class="ic" aria-hidden="true"><i>N</i><i>O</i><i>P</i><i>Q</i></span>NOPQ通</a><span class="who"><a href="#/class" class="classlink">上課</a><a href="#/cart" class="shoplink" id="cart-link" aria-label="購物車">購物車<span class="cart-n hidden" id="cart-n"></span></a><a href="#/acct" class="acctlink"><span id="who">帳號</span></a></span></header>
-  <div id="sched-top" class="sched-top hidden" aria-live="polite"></div>
+  <header class="top"><a class="brand" href="#/"><span class="ic" aria-hidden="true"><i>N</i><i>O</i><i>P</i><i>Q</i></span>NOPQ通</a><a id="sched-top" class="sched-top-mini hidden" href="#/schedule" aria-live="polite"></a><span class="who"><a href="#/class" class="classlink">上課</a><a href="#/cart" class="shoplink" id="cart-link" aria-label="購物車">購物車<span class="cart-n hidden" id="cart-n"></span></a><a href="#/acct" class="acctlink"><span id="who">帳號</span></a></span></header>
   <main id="view"></main>
-  <!-- 2026-12-03 第 28 版 段3：手機底部分頁與寬螢幕左欄使用同一組五入口。 -->
-  <nav class="tabs" id="tabs"><a href="#/" data-t="home" aria-label="今天">今天</a><a href="#/score" data-t="score" aria-label="選系">選系</a><a href="#/mine" data-t="mine" aria-label="我的素材">我的素材</a><a href="#/write" data-t="write" aria-label="寫稿">寫稿</a><a href="#/hand" data-t="deliver" aria-label="交件">交件</a></nav>
+  <!-- 2026-11-13 改版建議第 29 條：分頁改名。寬螢幕左欄用全名（.tf），手機底部分頁列放不下，用短名（.ts）；aria-label 一律全名 -->
+  <nav class="tabs" id="tabs"><a href="#/" data-t="home" aria-label="我的進度"><span class="tf">我的進度</span><span class="ts">進度</span></a><a href="#/score" data-t="score" aria-label="落點分析"><span class="tf">落點分析</span><span class="ts">落點</span></a><a href="#/wish" data-t="wish" aria-label="我的志願"><span class="tf">我的志願</span><span class="ts">志願</span></a><a href="#/mine" data-t="mine" aria-label="我的學習歷程"><span class="tf">我的學習歷程</span><span class="ts">學習</span></a><a href="#/need" data-t="need" aria-label="審查資料準備指引"><span class="tf">審查資料準備指引</span><span class="ts">指引</span></a><a href="#/write" data-t="write" aria-label="撰寫NOPQ"><span class="tf">撰寫NOPQ</span><span class="ts">撰寫</span></a><a href="#/schedule" data-t="schedule" aria-label="日程"><span class="tf">日程</span><span class="ts">日程</span></a></nav>
 </div>
 <div id="toast" class="toast hidden"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script>
@@ -104,6 +103,7 @@
 <!-- 2026-11-12 試用回饋階段 0④：兩個落點大檔點到落點相關頁才下載（core.js 的 ldReady 讀 data-src 注入）；換年度改這兩行 -->
 <script type="text/x-lazy" data-src="../luodian/data/caac_history_116.js?v=20261116"></script>
 <script type="text/x-lazy" data-src="../luodian/data/caac_116_full.js?v=20261112"></script>
+<script type="text/x-lazy" data-src="apcs116_levels.js?v=20261204"></script>
 <script defer src="luodian_core.js"></script>
 <script defer src="../luodian/js/ld1_code.js"></script>
   <script src="guide_pure.js"></script>
@@ -131,6 +131,7 @@
   <script src="dept.js"></script>
   <script src="export_docx.js"></script>
   <script src="export_print.js"></script>
+  <script src="original_versions.js"></script>
   <!-- 2026-11-25 第 ① 步：帳號頁、忘記密碼、設新密碼（acct.js）與首頁行程卡（sched.js）；acct.js 用到 shop.js 的額度、訂單兩段，執行時才呼叫，載入順序不影響 -->
   <script src="acct.js"></script>
   <!-- 2026-11-28 第 ④ 步：註冊與收確認信（signup.js）、開通連結認領與「還沒開通」頁（claim.js）；要在 main.js 之前 -->
