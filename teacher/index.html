@@ -418,7 +418,7 @@ async function viewStudents() {
   view(promptFlagCard(r.students) + `<div class="card"><div class="row spread"><h2 style="margin:0">我的學生</h2>${f ?`<span>篩選：<span class="pill main">${esc(f[1])}</span><button class="btn sm ghost" data-act="clearFilter">看全部</button></span>` : ''}</div>
     <p class="muted small" style="margin:6px 0 0">卡最久的學生排最前面。每位學生下面列 N、O 的進度。P、Q 只列交來批改或已經定稿的，其他只寫篇數。</p></div><div class="card">${list.map((s) => `<div class="srow"><div><b>${esc(s.nickname)}</b> ${top === s.studentId ? '<span class="pill warn">卡最久</span>' : ''}
       <div class="muted small">${esc(TRACK[s.track] || s.track)}｜${esc(s.cohortName || '')}</div><span class="pill ${s.aiConsent ? 'ok' : 'warn'}">${s.aiConsent ? '已同意使用 AI' : '還沒同意使用 AI'}</span><span class="pill">${esc(AGE[s.ageStatus] || s.ageStatus)}</span></div>
-      <div>${stuDocsHtml(s, states, live)}<div class="lvbox" id="lv_${esc(s.studentId)}"><button type="button" class="btn sm ghost" data-act="lvShow" data-id="${esc(s.studentId)}">落點分析版本</button></div></div></div>`).join('') || '<p class="muted">沒有符合的學生。</p>'}</div>`);
+      <div>${stuDocsHtml(s, states, live)}<div class="lvbox"><button type="button" class="btn sm ghost" data-act="workShow" data-id="${esc(s.studentId)}">作品</button><div id="works_${esc(s.studentId)}"></div></div><div class="lvbox" id="lv_${esc(s.studentId)}"><button type="button" class="btn sm ghost" data-act="lvShow" data-id="${esc(s.studentId)}">落點分析版本</button></div></div></div>`).join('') || '<p class="muted">沒有符合的學生。</p>'}</div>`);
 }
 // ── 2026-11-09 落點分析改版 L7（設計稿 §九 L7、§10.3(b)）：學生排過的版本、每次存成志願的紀錄（不能改）、AI 回覆與檢查結果、「請老師看」 ──
 const LV_SRC = { new: '新作頁', history: '歷史頁', assess: '評估頁' }, LV_ST = { active: '', archived: '更早的版本', deleted: '學生刪掉的' }, LP = { safe: '保底', reach: '正常', dream: '夢幻' };
@@ -552,7 +552,7 @@ function viewStudents3(dr, ts) {
       <div class="small">${esc(tf('inv', { n: inv.n || 0, m: inv.uncoded || 0 }))}${inv.uncoded && first ? ` <a class="btn sm ghost" href="#/pick/${esc(s.studentId)}/${esc(first.deptCode)}">${esc(TW.invTag)}</a>` : ''}${inv.courseRecord ? '　' + esc(tf('rec', { k: inv.courseRecord })) : ''}</div>
       <div class="small">N ${esc((s.n && nopqStateShow(s.n)) || TW.notStarted)}　O ${esc((s.o && nopqStateShow(s.o)) || TW.notStarted)}</div>
       ${(s.depts || []).length ? s.depts.map((d) => tDeptRow(s, d, waitingSet.has(s.studentId + '|' + d.deptCode))).join('') : `<div class="muted small">${esc(TW.noWish)}</div>`}
-      <div class="lvbox" id="lv_${esc(s.studentId)}"><button type="button" class="btn sm ghost" data-act="lvShow" data-id="${esc(s.studentId)}">落點分析版本</button></div></div>`;
+      <div class="lvbox"><button type="button" class="btn sm ghost" data-act="workShow" data-id="${esc(s.studentId)}">作品</button><div id="works_${esc(s.studentId)}"></div></div><div class="lvbox" id="lv_${esc(s.studentId)}"><button type="button" class="btn sm ghost" data-act="lvShow" data-id="${esc(s.studentId)}">落點分析版本</button></div></div>`;
   };
   const ordered = studs.slice().sort((a, b) => String(b.lastActivity || '').localeCompare(String(a.lastActivity || '')));
   const sum = (s) => { const w = (s.depts || []).reduce((a, d) => a + ((d.write && d.write.total) || 0), 0), f = (s.depts || []).reduce((a, d) => a + ((d.write && d.write.finalized) || 0), 0); return `${s.nickname}｜${(s.depts || []).length} 系｜要寫 ${w}、定稿 ${f}`; };
@@ -1415,6 +1415,46 @@ ACT.addTerm = async (el) => {
 window.addEventListener('beforeunload', (e) => { if (S.ui && S.ui.editKey && S.ui.editText) { e.preventDefault(); e.returnValue = ''; } });
 sb.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_OUT' && S.home) showLogin('已登出。'); });
 (async function boot() { const { data } = await sb.auth.getSession(); if (data && data.session) await enter(); else showLogin(''); })();
+
+// 作品批改檔：資料庫再次驗證最新學年指派關係。
+const workReviewErrors = { NOT_TEACHER:'請用老師帳號操作。', NOT_FOUND:'找不到檔案，可能已刪除。', NOT_ASSIGNED:'這位學生目前不是指派給你的。', VALIDATION:'檔案資料不符合規定。', STORAGE_NOT_FOUND:'找不到已上傳的檔案。', QUOTA_POLICY_MISSING:'上傳設定尚未完成。', FILE_TOO_LARGE:'檔案太大。', NOT_OWNER:'只能刪除自己上傳的批改檔。' };
+const reviewError = (r) => workReviewErrors[r && r.error] || '操作沒有完成，請稍後再試。';
+async function reviewRpc(fn, args) { const result = await rpcLimited(fn, args); return result.error ? {ok:false, error:'NETWORK'} : (result.data || {ok:false, error:'EMPTY'}); }
+ACT.workShow = async (el) => {
+  const sid = el.dataset.id, box = document.getElementById('works_' + sid); if (!box) return;
+  el.disabled = true;
+  try {
+    const r = await call('teacher_student_portfolio', {p_student_id:sid}, {quiet:true}).catch(() => null);
+    if (!r || !r.ok) { toast(reviewError(r), true); return; }
+    box.dataset.uid = r.studentUid || ''; box.dataset.teacher = r.teacherId || '';
+    box.innerHTML = '<h3>作品</h3>' + ((r.works || []).map((w) => '<div class="card"><b>' + esc(w.title) + '</b>' + (w.versions || []).map((v) => '<div style="padding:8px 0"><div>第 ' + esc(v.versionNo) + ' 版 ' + (v.isLatest ? '（最新版）' : '') + '：' + esc(v.fileName) + '</div><div class="row"><button type="button" class="btn sm ghost" data-act="fileOriginal" data-id="' + esc(v.fileAssetId) + '">下載</button><label class="btn sm ghost">上傳批改檔<input type="file" accept=".docx,.pdf" data-review-upload data-sid="' + esc(sid) + '" data-version="' + esc(v.fileAssetId) + '" style="display:none"></label></div>' + (v.reviewFiles || []).map((f) => '<div>' + esc(f.fileName) + (f.teacherId === r.teacherId ? ' <button type="button" class="btn sm ghost" data-act="reviewDelete" data-id="' + esc(f.id) + '" data-sid="' + esc(sid) + '">刪除</button>' : '') + '</div>').join('') + '</div>').join('') + '</div>').join('') || '<p class="muted">還沒有作品。</p>');
+  } finally { el.disabled = false; }
+};
+async function refreshWorks(sid) { const box = document.getElementById('works_' + sid), button = box && box.parentElement.querySelector('[data-act="workShow"]'); if (button) await ACT.workShow(button); }
+document.addEventListener('change', async (ev) => {
+  const el = ev.target.closest('[data-review-upload]'); if (!el || !el.files || !el.files[0]) return;
+  const file = el.files[0], ext = (file.name.split('.').pop() || '').toLowerCase();
+  const types = {docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pdf:'application/pdf'};
+  if (!types[ext]) { toast(ext === 'doc' ? '請另存成 .docx 或 PDF 再上傳' : '只收 .docx 或 PDF。', true); el.value=''; return; }
+  const box = document.getElementById('works_' + el.dataset.sid), uid = box && box.dataset.uid;
+  if (!uid) { toast('缺少學生登入資料，請重新載入。', true); el.value=''; return; }
+  el.disabled=true;
+  try {
+    const key = uid + '/review/' + el.dataset.version + '/' + crypto.randomUUID() + '.' + ext;
+    const put = await sb.storage.from('student-files').upload(key, file, {upsert: false, contentType:types[ext]});
+    if (put.error) { toast('檔案傳不上去，請稍後再試。', true); return; }
+    const r = await reviewRpc('teacher_register_work_review_file', {p_file_asset_id:el.dataset.version,p_file_name:file.name,p_mime:types[ext],p_size:file.size,p_storage_key:key});
+    if (!r.ok) { toast('檔案已上傳，但登記失敗：' + reviewError(r) + '（' + (r.error || 'UNKNOWN') + '）', true); return; }
+    toast('已上傳老師批改檔。'); await refreshWorks(el.dataset.sid);
+  } catch (_) { toast('操作沒有完成，請稍後再試。', true); }
+  finally { el.disabled=false; el.value=''; }
+});
+ACT.reviewDelete = async (el) => {
+  if (!window.confirm('確定刪除這份批改檔嗎？')) return;
+  el.disabled=true;
+  try { const r=await reviewRpc('delete_work_review_file',{p_review_file_id:el.dataset.id}); if (!r.ok) { toast(reviewError(r), true); return; } toast('已刪除批改檔。'); await refreshWorks(el.dataset.sid); }
+  finally { el.disabled=false; }
+};
 </script>
 </body>
 </html>

@@ -115,10 +115,6 @@ function renderMine() {
   if (location.hash !== '#/mine' || !S.mine) return;
   if (S.mine.inv) {
     const y0 = window.scrollY; view(invHtml()); window.scrollTo(0, y0);
-    if (S.mine.official && window.NX && NX.originalVersions) requestAnimationFrame(() => 'ABCDEFGHIJKLM'.split('').forEach((materialCode) => {
-      const host = document.getElementById('ov-material-' + materialCode);
-      if (host) NX.originalVersions.mountMaterial({ materialCode, host });
-    }));
     return;
   }   // 11-13 第 35 條：「老師排的課」移進 invHtml，放在 N、O、P、Q 自述那一區前面
   const st = mineStage(); let html;
@@ -160,6 +156,15 @@ const uploadQuotaHtml = () => {
   const s = quotaState(q);
   const mb = (n) => { const x = n / 1048576; return Number.isInteger(x) ? String(x) : x.toFixed(1); };
   return `<div class="muted small"><button type="button" class="btn sm ghost" data-act="ovOpenAll" aria-label="開啟管理版本">已用 ${mb(s.bytes)} MB／${mb(s.maxBytes)} MB（${s.files}／${s.maxFiles} 份）</button> <button type="button" class="btn sm ghost" data-act="ovOpenAll">管理版本</button></div>${s.warning ? `<div class="small" style="color:var(--warn)">${s.warning}</div>` : ''}`;
+};
+// 12-14 owner「都照推薦」：學習歷程頁頂卡補一行用量＋快滿警告（不放「管理版本」）
+const invQuotaLineHtml = () => {
+  if (LOCAL_SERVER) return '';
+  const q = (S.mine || {}).quota;
+  if (!q || q.ok === false) return '<div class="muted small inv-quota">雲端用量讀取中或暫時讀不到。</div>';
+  const s = quotaState(q);
+  const mb = (n) => { const x = n / 1048576; return Number.isInteger(x) ? String(x) : x.toFixed(1); };
+  return `<div class="muted small inv-quota">已用 ${mb(s.bytes)} MB／${mb(s.maxBytes)} MB（${s.files}／${s.maxFiles} 份）</div>${s.warning ? `<div class="small inv-quota-warn" style="color:var(--warn)">${s.warning}</div>` : ''}`;
 };
 function renderInvUploadQuota() {
   const host = document.getElementById('inv-upload-quota');
@@ -318,7 +323,13 @@ function invNorm(r) {   // 後端回傳可能是 items 陣列（每筆帶 kind�
 }
 async function invLoad() {
   try {
-    const r = await call('my_inventory', {}, { quiet: true }); if (!r || !r.ok) { S.mine.inv = null; return false; } S.mine.inv = invNorm(r); S.mine.invHidden = Array.isArray(r.hidden) ? r.hidden : null;
+    const portfolio = await call('my_portfolio', {}, { quiet: true });
+    if (!portfolio || !portfolio.ok) { S.mine.inv = null; return false; }
+    S.mine.portfolio = Array.isArray(portfolio.categories) ? portfolio.categories : [];
+    // N、O、P、Q 自述沿用原流程；A–M 畫面只讀取上面的 my_portfolio。
+    const r = await call('my_inventory', {}, { quiet: true });
+    if (!r || !r.ok) { S.mine.inv = { _none: [], statement: [] }; S.mine.invHidden = []; S.mine.official = null; return true; }
+    S.mine.inv = invNorm(r); S.mine.invHidden = Array.isArray(r.hidden) ? r.hidden : null;
     // 11-21 第三步（28v）：有官方項目表才換成畫面①的兩塊；沒有（後端還沒套 28v）照舊畫原本的版面
     S.mine.official = r.official || null; S.mine.hasTeacher = !!r.hasTeacher; S.mine.teacherName = r.teacherName || '';
     if (S.mine.official) { const w = await call('my_wishlist', {}, { quiet: true }).catch(() => null); S.mine.wish = w && w.ok ? w : null; } else S.mine.wish = null;
@@ -476,13 +487,10 @@ ACT.invEditSave = async (el) => {
 ACT.invSwapOpen = (el) => { const m = invMine(), id = el.dataset.id; m.invEdit = null; m.invSwap = m.invSwap && m.invSwap.id === id ? null : { id, text: '' }; renderMine(); };
 IN.invNewText = (el) => { if (S.mine.invSwap) S.mine.invSwap.text = el.value; };
 ACT.invSwapCancel = () => { S.mine.invSwap = null; renderMine(); };
-// 11-13 第 34 條：等老師看的那一份換掉時，老師那一輪跟著移到新的一份（28o replace_inventory_item）
 const swapMsg = (old) => (old && old.rv && old.rv.status === 'pending' ? '換好了。老師看到的會是新的這一份，也會看到你交出後又換過；舊的那份收在最下面「收起來的」。' : '換好了，舊的那份收在最下面「收起來的」。');
 async function invSwapTo(oldId, newId) {   // 新的一份登記好之後：換上去（舊的收起來）、補回「補寫」標記
-  const old = invFind(oldId), r = await call('replace_inventory_item', { p_old_id: oldId, p_new_id: newId });
-  if (!r.ok) return false;
-  if (old && old.self) await call('set_inventory_item', { p_file_asset_id: newId, p_kind: r.item.kind, p_title: r.item.title, p_self_written: true }, { quiet: true });
-  return true;
+  void oldId; void newId;
+  return false;
 }
 ACT.invSwapSave = async (el) => {
   const m = invMine(), sw = m.invSwap; if (!sw) return; const old = invFind(sw.id), text = (sw.text || '').trim();
@@ -539,7 +547,7 @@ IN.invFile = async (el) => {
     if (!LOCAL_SERVER && f.size > 10485760) { toast(f.name + ' 超過 10 MB，傳不上去。', true); continue; }
     m.busy = 'inv:' + k; m.msg = '傳上去中：' + f.name; renderMine();
     const r = await uploadFile(f, statement ? 'draft' : 'portfolio', type);
-    if (r.ok) { await invTag(r.fileAssetId, k, f.name.replace(/\.[^.]+$/, ''), false); if (code) await call('set_inventory_code', { p_file_asset_id: r.fileAssetId, p_kind: k, p_code: code }, { quiet: true }).catch(() => null); if (r.emptyText) toast('檔案存好了。這份讀不到文字，老師會看原檔。'); if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了'); } }
+    if (r.ok) { await invTag(r.fileAssetId, k, f.name.replace(/\.[^.]+$/, ''), false); if (r.emptyText) toast('檔案存好了。這份讀不到文字，老師會看原檔。'); if (r.quotaWarnCrossed && !m.quotaWarnToasted) { m.quotaWarnToasted = true; toast('空間快滿了'); } }
     else toast(r.error === 'STORAGE_UPLOAD' ? '檔案傳不上去（' + r.detail + '）。' : r.error === 'REGISTER_AFTER_UPLOAD' ? '檔案已經放上去了，但沒登記成功（' + r.detail + '）。' : (UP_ERR[r.error] || errText(r)), true);
   }
   m.busy = ''; m.msg = ''; await invLoad(); renderMine();
@@ -555,8 +563,6 @@ ACT.invSaveText = async (el) => {
   } catch (e) { r = { ok: false }; }
   if (r.ok) {
     await invTag(r.fileAssetId, k, title || text.slice(0, 20), !!(INV_KINDS.find((x) => x.k === k) || {}).write); m.invText[k] = ''; m.invTitle[k] = ''; m.invWrite = null; m.lastSavedId = r.fileAssetId; keepClear('mine:inv:' + k); toast('已儲存。');
-    if (m.official && k === 'courseRecord') await call('set_inventory_code', { p_file_asset_id: r.fileAssetId, p_kind: 'courseRecord', p_code: null }, { quiet: true }).catch(() => null);   // 11-21：修課紀錄只有 A
-    else if (m.official && (k === 'courseResult' || k === 'diverse')) m.tag = { id: r.fileAssetId, kind: k, step: 2 };   // 11-21 畫面②：放進來接著問代碼（不確定可以先這樣）
   }
   m.busy = ''; m.msg = ''; await invLoad(); renderMine();
   if (r.ok) { const hint = $('inv-save-hint-' + r.fileAssetId); if (hint && hint.scrollIntoView) hint.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -710,48 +716,127 @@ function invPicks3() {
   });
   return `<div class="card" id="inv-picks"><h2>${esc(W.miPicksTitle)}</h2><p class="muted small" style="margin:0 0 6px">${esc(W.miPicksIntro)}</p>${rows.join('')}</div>`;
 }
+const WORK_MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pdf: 'application/pdf' };
+function workFileCheck(file) {
+  const ext = uploadExt(file);
+  if (ext === 'doc') return '請另存成 .docx 或 PDF 再上傳';
+  if (!WORK_MIME[ext]) return '只收 .docx 或 PDF。';
+  if (file.size > 10485760) return '單一檔案超過 10 MB，請換一份較小的檔案。';
+  return '';
+}
+async function uploadWorkFile(file) {
+  const ext = uploadExt(file), mime = WORK_MIME[ext];
+  if (!mime) return { ok: false, error: 'FILE_TYPE' };
+  if (!LOCAL_SERVER) {
+    const ss = await sb.auth.getSession(), uid = S.uid || (ss.data && ss.data.session && ss.data.session.user && ss.data.session.user.id);
+    if (!uid) { await toLogin('登入已過期，請重新登入。'); throw new Error('AUTH'); }
+    const storageKey = `${uid}/${crypto.randomUUID()}.${ext}`;
+    const put = await sb.storage.from('student-files').upload(storageKey, file, { contentType: mime, upsert: false });
+    return put.error ? { ok: false, error: 'STORAGE_UPLOAD', detail: uploadErr(put.error) } : { ok: true, storageKey, mime };
+  }
+  const ss = await sb.auth.getSession(), tk = ss.data && ss.data.session && ss.data.session.access_token;
+  if (!tk) { await toLogin('登入已過期，請重新登入。'); throw new Error('AUTH'); }
+  let res, out;
+  try {
+    res = await fetch('/upload-work', { method: 'POST', headers: { authorization: 'Bearer ' + tk, 'x-file-name': encodeURIComponent(file.name), 'content-type': mime }, body: file });
+    out = await res.json();
+  } catch (e) { return { ok: false, error: 'NET' }; }
+  if (res.status === 401) { await toLogin('登入已過期，請重新登入。'); throw new Error('AUTH'); }
+  return out && out.ok ? { ok: true, storageKey: out.storageKey, mime } : (out || { ok: false, error: 'NET' });
+}
+function workCreateForm(d) {
+  return `<div class="work-create"><label class="f" for="work-title-${esc(d.code)}">這份作品的題目</label><input type="text" id="work-title-${esc(d.code)}" data-in="workTitle" maxlength="60" value="${esc(d.title)}"><div class="row"><button type="button" class="btn sm" data-act="workCreate">送出</button><button type="button" class="btn sm ghost" data-act="workCancel">取消</button></div></div>`;
+}
+
+function workVersionLine(version, old) {
+  const reviews = (version.reviewFiles || []).map((r) => `<button type="button" class="btn sm ghost" data-act="workReviewDownload" data-version="${esc(version.id)}" data-review="${esc(r.id)}">下載老師批改：${esc(r.fileName)}</button>`).join('');
+  return `<div class="work-version${old ? ' old' : ''}"><span>第 ${esc(version.versionNo)} 版</span><span class="muted small">上傳日 ${esc(mdOf(version.createdAt))}</span><div class="work-actions"><button type="button" class="btn sm ghost" data-act="workDownload" data-version="${esc(version.id)}">下載原檔</button><button type="button" class="btn sm warn" data-act="workDelete" data-version="${esc(version.id)}" data-version-no="${esc(version.versionNo)}">刪除</button>${reviews}</div></div>`;
+}
+function workCard(work) {
+  const versions = Array.isArray(work.versions) ? work.versions : [];
+  const latest = versions.find((x) => x.isLatest) || versions[0];
+  if (!latest) return '';
+  const old = versions.filter((x) => x.id !== latest.id);
+  return `<article class="work-card"><div class="work-main"><b>${esc(work.seq)}　${esc(work.title)}</b><span class="muted small">最新：第 ${esc(latest.versionNo)} 版　上傳日 ${esc(mdOf(latest.createdAt))}${latest.isLatest && (latest.reviewFiles || []).length ? '　老師已批改' : ''}</span></div><div class="work-actions"><button type="button" class="btn sm ghost" data-act="workDownload" data-version="${esc(latest.id)}">下載原檔</button><label class="btn sm ghost">上傳新版本<input type="file" data-in="workVersionFile" data-work="${esc(work.id)}" accept=".docx,.pdf" style="display:none"></label><button type="button" class="btn sm warn" data-act="workDelete" data-version="${esc(latest.id)}" data-version-no="${esc(latest.versionNo)}">刪除</button>${(latest.reviewFiles || []).map((r) => `<button type="button" class="btn sm ghost" data-act="workReviewDownload" data-version="${esc(latest.id)}" data-review="${esc(r.id)}">下載老師批改：${esc(r.fileName)}</button>`).join('')}</div>${old.length ? `<details class="work-old"><summary>看舊版本（${old.map((x) => '第 ' + x.versionNo + ' 版').join('、')}）</summary>${old.map((x) => workVersionLine(x, true)).join('')}</details>` : ''}</article>`;
+}
+IN.workNewFile = (el) => {
+  const file = (el.files || [])[0], code = el.dataset.code; if (!file || !code) return;
+  const error = workFileCheck(file); if (error) { toast(error, true); el.value = ''; return; }
+  const m = invMine(); m.workDraft = { code, file, title: file.name.replace(/\.[^.]+$/, '') }; renderMine();
+};
+IN.workTitle = (el) => { const m = invMine(); if (m.workDraft) m.workDraft.title = el.value; };
+ACT.workCancel = () => { invMine().workDraft = null; renderMine(); };
+ACT.workCreate = async (el) => {
+  const m = invMine(), d = m.workDraft; if (!d) return;
+  const title = String(d.title || '').trim();
+  if (!title || title.length > 60) { toast('題目要在 1 到 60 個字內。', true); return; }
+  el.disabled = true; m.busy = 'work'; renderMine();
+  try {
+    const stored = await uploadWorkFile(d.file); if (!stored.ok) { toast('檔案傳不上去，請稍後再試。', true); return; }
+    const r = await call('create_portfolio_work', { p_item_code: d.code, p_title: title, p_file_name: d.file.name, p_mime: stored.mime, p_size: d.file.size, p_storage_key: stored.storageKey });
+    if (!r.ok) { toast('檔案已上傳，但作品沒有登記成功。', true); return; }
+    m.workDraft = null; toast('已新增一份作品。'); await invLoad();
+  } finally { m.busy = ''; renderMine(); }
+};
+IN.workVersionFile = async (el) => {
+  const file = (el.files || [])[0], workId = el.dataset.work; if (!file || !workId) return;
+  const error = workFileCheck(file); if (error) { toast(error, true); el.value = ''; return; }
+  const m = invMine(); m.busy = 'work'; renderMine();
+  try {
+    const stored = await uploadWorkFile(file); if (!stored.ok) { toast('檔案傳不上去，請稍後再試。', true); return; }
+    const r = await call('upload_work_version', { p_work_id: workId, p_file_name: file.name, p_mime: stored.mime, p_size: file.size, p_storage_key: stored.storageKey });
+    if (!r.ok) { toast('檔案已上傳，但新版本沒有登記成功。', true); return; }
+    toast('已上傳新版本。'); await invLoad();
+  } finally { m.busy = ''; renderMine(); }
+};
+ACT.workDelete = async (el) => {
+  const remove = async (confirm) => call('delete_work_version', { p_version_id: el.dataset.version, p_confirm: confirm }, { quiet: true });
+  let r = await remove(false);
+  if (r && r.needsConfirmation) {
+    const msg = `第 ${r.versionNo || el.dataset.versionNo} 版有 ${r.reviewCount || 0} 則老師批改，刪了就看不到。確定要刪除嗎？`;
+    if (!window.confirm(msg)) return;
+    r = await remove(true);
+  }
+  if (!r || !r.ok) { toast('這一版現在不能刪除，請稍後再試。', true); return; }
+  toast(r.deletedWork ? '已刪除這份作品。' : '已刪除這一版。'); await invLoad(); renderMine();
+};
+ACT.workDownload = async (el) => {
+  const page = window.open('', '_blank'); if (!page) { toast('原檔視窗打不開，請允許彈出視窗後再試。', true); return; }
+  if (LOCAL_SERVER) {
+    const ss = await sb.auth.getSession(), tk = ss.data && ss.data.session && ss.data.session.access_token;
+    const res = await fetch('/student-file-sign', { method: 'POST', headers: { authorization: 'Bearer ' + tk, 'content-type': 'application/json' }, body: JSON.stringify({ p_version_id: el.dataset.version }) }).catch(() => null);
+    const out = res && await res.json().catch(() => null); if (!out || !out.ok) { page.close(); toast('原檔暫時打不開，請稍後再試。', true); return; } page.location.href = out.url; return;
+  }
+  const r = await call('work_version_download', { p_version_id: el.dataset.version }, { quiet: true }).catch(() => null);
+  const signed = r && r.ok && await sb.storage.from(r.bucket).createSignedUrl(r.storageKey, 120).catch(() => null);
+  if (!signed || signed.error || !signed.data || !signed.data.signedUrl) { page.close(); toast('原檔暫時打不開，請稍後再試。', true); return; }
+  page.location.href = signed.data.signedUrl;
+};
+ACT.workReviewDownload = async (el) => {
+  const page = window.open('', '_blank'); if (!page) { toast('請允許彈出視窗後再試。', true); return; }
+  try {
+    const r = await call('work_review_files', { p_file_asset_id: el.dataset.version }, { quiet: true });
+    const file = r && r.ok && (r.files || []).find((x) => String(x.id) === el.dataset.review);
+    if (!file) throw new Error('NOT_FOUND');
+    const signed = await sb.storage.from('student-files').createSignedUrl(file.storageKey, 120);
+    if (signed.error || !signed.data || !signed.data.signedUrl) throw new Error('SIGN');
+    page.location.href = signed.data.signedUrl;
+  } catch (_) { page.close(); toast('老師批改檔暫時打不開，請稍後再試。', true); }
+};
 function invCodeRows() {
-  const m = S.mine, off = m.official, inv = m.inv, kindOf = (c) => c === 'A' ? 'courseRecord' : c <= 'E' ? 'courseResult' : 'diverse';
+  const m = S.mine, off = m.official, byCode = new Map((m.portfolio || []).map((x) => [x.itemCode, x]));
   return 'ABCDEFGHIJKLM'.split('').map((code) => {
-    const k = kindOf(code), kd = INV_KINDS.find((x) => x.k === k), items = (inv[k] || []).filter((x) => x.code === code);
-    const name = NG.offName(off, code), label = esc(code + ' ' + name);
-    const versions = `<div id="ov-material-${code}"></div>`;
-    if (items.length) return `<section class="inv-code-row"><b>${label}</b>${items.map((x) => invRow3(x, kd)).join('')}${versions}</section>`;
-    return `<section class="inv-code-row inv-code-empty"><b>${label}</b><label class="btn sm ghost">上傳檔案<input type="file" data-in="invFile" data-k="${k}" data-code="${code}" multiple accept=".docx,.pdf,.txt,.md,.jpg,.jpeg,.png" style="display:none"></label>${versions}</section>`;
+    const category = byCode.get(code) || { itemCode: code, works: [] };
+    const draft = m.workDraft && m.workDraft.code === code ? workCreateForm(m.workDraft) : '';
+    return `<section class="work-category"><div class="work-category-head"><h3>${esc(NG.offName(off, code))}</h3><label class="btn sm ghost">＋新增一份<input type="file" data-in="workNewFile" data-code="${code}" accept=".docx,.pdf" style="display:none"></label></div>${draft}${(category.works || []).map(workCard).join('')}</section>`;
   }).join('');
 }
 function invHtml3() {
-  const m = S.mine, inv = m.inv, none = (inv._none || []).concat(['courseRecord', 'courseResult', 'diverse'].flatMap((k) => (inv[k] || []).filter((x) => !x.code))), W = W3();
-  let top = `<div class="card" id="inv-top"><h2>${esc(W.miTop)}</h2><div id="inv-upload-quota">${uploadQuotaHtml()}</div><div class="inv-code-list">${invCodeRows()}</div>`;
-  if (none.length) top += `<h3 style="margin:12px 0 2px">${esc(f3('miUnclassified', { n: none.length }))}</h3><p class="muted small">${esc(W.miUnclassHint)}</p>${none.map((it) => invRow3(it, INV_KINDS.find((x) => x.k === it.kind) || INV_KINDS[1])).join('')}`;
-  top += '</div>';
+  const m = S.mine, W = W3();
+  const top = `<div class="card" id="inv-top"><h2>${esc(W.miTop)}</h2>${invQuotaLineHtml()}<div class="inv-code-list">${invCodeRows()}</div></div>`;
   return scanResultCard12() + top + `<div class="card"><a href="#/write">各系要勾的件，請到「撰寫NOPQ」</a></div>`
     + (m.items && m.items.length ? `<div class="card"><h2>從你的檔案整理出 ${m.items.length} 件事</h2><p class="muted small" style="margin:0 0 6px">系統整理的，老師還沒逐字看過。</p>${m.items.map(matRow).join('')}</div>` : '')
-    + invHiddenHtml() + invFoot12();
+    + invFoot12();   // 12-14 owner「前端拿掉各系摘要」：invBottom3() 不再列在學習歷程頁（函式留著，各系清單在「撰寫NOPQ」）
 }
 // 畫面②的動作
 const invFind3 = (id) => { const inv = (S.mine && S.mine.inv) || {}; for (const k of Object.keys(inv)) { const x = (inv[k] || []).find((y) => String(y.id) === String(id)); if (x) return x; } return null; };
-ACT.invTagOpen = (el) => {
-  const m = invMine(), it = invFind3(el.dataset.id); if (!it) return;
-  if (m.tag && m.tag.id === it.id) { m.tag = null; renderMine(); return; }
-  m.tag = { id: it.id, kind: it.kind && it.kind !== 'statement' ? it.kind : null, step: it.kind && it.kind !== 'statement' ? 2 : 1, confirm: it.codeBy === 'teacher' };
-  renderMine();
-};
-ACT.invTagClose = () => { const m = invMine(); m.tag = null; renderMine(); };
-ACT.invTagYes = () => { const m = invMine(); if (m.tag) m.tag.confirm = false; renderMine(); };
-async function invTagSave(kind, code) {
-  const m = invMine(), t = m.tag; if (!t) return;
-  const res = await call('set_inventory_code', { p_file_asset_id: t.id, p_kind: kind, p_code: code || null }, { quiet: true }).catch(() => null);
-  if (!res || !res.ok) { toast(W3().st3SaveFail, true); return; }
-  const it = invFind3(t.id), oldG = it && INV3_GROUP[it.kind];
-  m.tag = null;
-  if (res.removedPicks > 0 && oldG) toast(f3('tgMoved', { g: INV3_GROUP[kind], n: res.removedPicks, old: oldG }));
-  else toast(res.item && res.item.itemCode ? f3('tgDone', { code: NG.offName(m.official, res.item.itemCode) }) : W3().tgDoneUnsure);
-  await invLoad(); renderMine();
-}
-ACT.invTagKind = (el) => {
-  const m = invMine(); if (!m.tag) return; const k = el.dataset.k;
-  if (k === 'courseRecord') { invTagSave('courseRecord', 'A'); return; }   // 這一類只有 A，不問第二步
-  m.tag.kind = k; m.tag.step = 2; renderMine();
-};
-ACT.invTagCode = (el) => { const m = invMine(); if (!m.tag || !m.tag.kind) return; invTagSave(m.tag.kind, el.dataset.code || null); };

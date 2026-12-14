@@ -305,9 +305,9 @@ const CLOSED_ACT = new Set(['wordIn', 'acceptPrompt', 'startDoc', 'sendAnswer', 
   'qpick', 'scan', 'subDraft', 'runParse', 'rmFile', 'saveText', 'mineReset', 'invEdit', 'invEditSave', 'invSwapOpen', 'invSwapSave', 'invHide', 'invUnhide', 'invWithdraw', 'invWriteToggle',
   'invSaveText', 'invReview', 'invSubmitDraft', 'invParse', 'scanMore', 'invDone', 'invTagOpen', 'invTagYes', 'invTagKind', 'invTagCode',
   'dpPick', 'dpRemove', 'dpUp', 'dpDown', 'dpAskOpen', 'dpAskSend', 'dpAccept', 'dpCopyOpen', 'dpCopyGo', 'dpSkip', 'dpUnskip',
-  'saveVer', 'saveWish', 'asWish', 'asLook', 'asAi', 'lvWish', 'lvEdit', 'lvEditSave', 'lvDel', 'lvRestore', 'carryOk', 'doImport', 'importForce']);
+  'saveVer', 'saveWish', 'asWish', 'asLook', 'asAi', 'lvWish', 'lvEdit', 'lvEditSave', 'lvDel', 'lvRestore', 'carryOk', 'doImport', 'importForce', 'workCreate', 'workDelete', 'workReview']);
 const CLOSED_IN = new Set(['answer', 'assignText', 'cell', 'pqc', 'free', 'pickSel', 'ciClaim', 'photoTog',
-  'dtype', 'mtext', 'dpick', 'file', 'invEditTitle', 'invEditText', 'invNewText', 'invSwapFile', 'invType', 'invTitle', 'invText', 'invDoc', 'invFile', 'invKind', 'dpCopySel', 'dpCheck', 'score', 'listen', 'kind']);
+  'dtype', 'mtext', 'dpick', 'file', 'invEditTitle', 'invEditText', 'invNewText', 'invSwapFile', 'invType', 'invTitle', 'invText', 'invDoc', 'invFile', 'invKind', 'dpCopySel', 'dpCheck', 'score', 'listen', 'kind', 'workNewFile', 'workTitle', 'workVersionFile']);
 const closedLocked = (el) => !!S.closed && !!el.dataset && (el.dataset.act ? (CLOSED_ACT.has(el.dataset.act) || (el.dataset.act === 'openDoc' && el.dataset.state === 'warmup')) : CLOSED_IN.has(el.dataset.in));
 function closedHit() { closedHitAt = Date.now(); S.closed = true; toast(CL.err, true); closedQueue(); }   // 資料庫擋下寫入：這一份已結案，之後的畫面一律唯讀
 let planAt = 0, closedQ = false;

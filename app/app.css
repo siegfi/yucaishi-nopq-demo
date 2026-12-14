@@ -583,3 +583,23 @@ header.top .sched-top-date { flex:0 0 auto; }
   .ov-overlay{padding:8px}.ov-dialog{padding:10px}.ov-row{padding:9px}
   .ov-actions .btn,.ov-upload .btn,.ov-open-btn{flex:1 1 132px}
 }
+/* J1′：作品依「類別 → 一份作品 → 版本」直式排列；窄螢幕按鈕可換行。 */
+.work-category { min-width:0; padding:12px 0; border-top:1px solid var(--line); }
+.work-category:first-child { border-top:0; }
+.work-category-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.work-category-head h3 { margin:0; min-width:0; overflow-wrap:anywhere; }
+.work-card { min-width:0; margin-top:8px; padding:10px 0 0 12px; border-left:3px solid var(--main); }
+.work-main { display:flex; flex-direction:column; gap:3px; min-width:0; overflow-wrap:anywhere; }
+.work-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+.work-actions .btn { flex:0 1 auto; white-space:nowrap; }
+.work-create { margin-top:8px; padding:10px 12px; background:var(--soft); border:1px solid var(--line); border-radius:var(--radius); }
+.work-old { margin-top:8px; min-width:0; }
+.work-old > summary { cursor:pointer; min-height:var(--tap); display:flex; align-items:center; font-weight:700; }
+.work-old > summary::before { content:'▸ '; color:var(--main); }
+.work-old[open] > summary::before { content:'▾ '; }
+.work-version { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; padding:8px 0; border-top:1px solid var(--line); }
+.work-version .work-actions { margin-top:0; }
+@media (max-width:390px) {
+  .work-category-head, .work-version { align-items:flex-start; }
+  .work-actions .btn { flex:1 1 132px; }
+}
