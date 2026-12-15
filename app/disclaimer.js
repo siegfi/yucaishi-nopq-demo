@@ -1,5 +1,5 @@
 'use strict';   // 2026-11-09 落點分析改版 L9（設計稿 §10）：免責警語、首次勾選、存志願確認框
-// 警語文字【待法務確認】（設計稿 §10.4 F1）；改任何一個字都要把 DISCLAIMER_VERSION 升版，學生下次進「落點分析」會再彈一次完整版重勾。
+// 警語文字【待法務確認】（設計稿 §10.4 F1）；改任何一個字都要把 DISCLAIMER_VERSION 升版，學生下次進「落點分析」會看到更新提示並重新勾選。
 const DISCLAIMER_VERSION = '2026-11-19a';
 const DISCLAIMER_SHORT = '這是拿去年（115）的門檻比你現在的分數。門檻每年會變，不保證上。正式規定看 116 簡章，要填哪些系由你決定。';
 // 「判對的大約七成」＝回測落點判定一致率 W3C 74.0%、現行 B 72.1%（luodian-analysis/CONTEXT.md「回測」段 W3C／B 一致率）；「壓在門檻邊差不多一半會判錯」＝d=0 一致率 49.5%
@@ -36,41 +36,62 @@ function modalOpen(html, onMount, onCancel) {
 function modalClose() { const m = $('modal'); if (m) m.remove(); const c = modalCancel; modalCancel = null; if (c) c(); }
 function modalDone() { modalCancel = null; modalClose(); }   // 由視窗裡的按鈕正常結束：不觸發取消
 
-// 首次進「落點分析」：完整版警語，捲到底才出現勾選框；勾了才寫 LuodianAck（kind=first_view；警語改版則 reack）
-S.ack = null;   // null＝還沒查；{version, any}
+// 首次使用或說明升版時，頁內勾選確認後才可使用落點工具。
+S.ack = null;
 async function loadAcks() {
-  if (S.ack) return S.ack;
+  if (S.ack && S.ack.uid === S.uid) return S.ack;
+  const uid = S.uid, my = S.rt;
   const r = await call('my_luodian_acks', {}, { quiet: true });
   const items = (r && r.ok && r.items) || [];
-  S.ack = { version: items.some((x) => x.disclaimerVersion === DISCLAIMER_VERSION) ? DISCLAIMER_VERSION : '', any: items.length > 0 };
-  return S.ack;
+  const ack = { uid, version: items.some((x) => x.disclaimerVersion === DISCLAIMER_VERSION) ? DISCLAIMER_VERSION : '', any: items.length > 0 };
+  if (S.uid === uid && my === S.rt && r && r.ok) S.ack = ack;
+  return ack;
 }
-function ackModal(kind) {
-  return new Promise((resolve) => {
-    modalOpen(`<h2>${kind === 'reack' ? '落點分析的說明更新了，請再看一次' : '開始之前，先看一下這頁怎麼用'}</h2>
-      <div class="mscroll" id="disc-scroll" tabindex="0">${discFullHtml()}<p class="muted small">未滿 18 歲的同學，請家長也看過這頁。（說明版本 ${esc(DISCLAIMER_VERSION)}）</p></div>
-      <div id="disc-tick" class="hidden"><label class="tick"><input type="checkbox" id="disc-ok"> 我了解這是參考，不是保證</label></div>
-      <p class="muted small" id="disc-more">往下捲到底，就會出現勾選框。</p>
-      <div class="row" style="margin-top:10px"><button type="button" class="btn" id="disc-go" disabled>開始用落點分析</button></div>`, (box) => {
-      const sc = box.querySelector('#disc-scroll'), tick = box.querySelector('#disc-tick'), ok = box.querySelector('#disc-ok'), go = box.querySelector('#disc-go');
-      const atEnd = () => { if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) { tick.classList.remove('hidden'); box.querySelector('#disc-more').classList.add('hidden'); } };
-      sc.addEventListener('scroll', atEnd); setTimeout(atEnd, 0);
-      ok.addEventListener('change', () => { go.disabled = !ok.checked; });
-      go.addEventListener('click', async () => {
-        go.disabled = true;
-        try {
-          const r = await call('ack_disclaimer', { p_kind: kind, p_version: DISCLAIMER_VERSION });
-          if (!r.ok) { go.disabled = false; return; }
-          S.ack = { version: DISCLAIMER_VERSION, any: true }; modalDone(); resolve(true);
-        } catch (e) { go.disabled = false; }
-      });
-    }, () => resolve(false));
-  });
+function selectionNavHtml(wish = false) {
+  return `<nav class="selection-nav" aria-label="選系">
+    <a class="btn ghost${wish ? '' : ' on'}" href="#/score"${wish ? '' : ' aria-current="true"'}>落點分析</a>
+    <a class="btn ghost${wish ? ' on' : ''}" href="#/wish"${wish ? ' aria-current="page"' : ''}>我的志願</a>
+  </nav>`;
 }
 async function ensureAck() {
+  const my = S.rt, uid = S.uid;
   const a = await loadAcks();
+  if (my !== S.rt || uid !== S.uid) return false;
   if (a.version === DISCLAIMER_VERSION) return true;
-  return ackModal(a.any ? 'reack' : 'first_view');
+  const kind = a.any ? 'reack' : 'first_view';
+  view(`${selectionNavHtml()}<section class="card" aria-labelledby="disc-title">
+    <h2 id="disc-title">${a.any ? '落點分析的說明更新了，請再看一次' : '落點分析'}</h2>
+    <p>${esc(DISCLAIMER_SHORT)}</p>
+    <details class="hint page-help">
+      <summary>第一次用？</summary>
+      <div class="page-help-body" id="disc-scroll">${discFullHtml()}<p class="muted small">未滿 18 歲的同學，請家長也看過這頁。（說明版本 ${esc(DISCLAIMER_VERSION)}）</p></div>
+    </details>
+    <form id="disc-ack">
+      <label id="disc-tick" class="tick"><input type="checkbox" id="disc-ok"> 我了解這是參考，不是保證</label>
+      <div class="hint caution hidden" id="disc-error" role="alert">確認沒有送出。請檢查網路，再試一次。</div>
+      <div class="row"><button type="submit" class="btn" id="disc-go" disabled>開始用落點分析</button></div>
+    </form>
+  </section>`);
+  const form = $('disc-ack'), ok = $('disc-ok'), go = $('disc-go'), error = $('disc-error');
+  ok.addEventListener('change', () => { go.disabled = !ok.checked; });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!ok.checked || go.disabled) return;
+    go.disabled = true;
+    ok.disabled = true;
+    error.classList.add('hidden');
+    const r = await call('ack_disclaimer', { p_kind: kind, p_version: DISCLAIMER_VERSION }, { quiet: true }).catch(() => null);
+    if (!form.isConnected || my !== S.rt || uid !== S.uid) return;
+    if (r && r.ok) {
+      S.ack = { uid, version: DISCLAIMER_VERSION, any: true };
+      route();
+    } else {
+      ok.disabled = false;
+      go.disabled = !ok.checked;
+      error.classList.remove('hidden');
+    }
+  });
+  return false;
 }
 ACT.discFull = () => {
   modalOpen(`<h2>落點分析怎麼看</h2><div class="mscroll">${discFullHtml()}<p class="muted small">說明版本 ${esc(DISCLAIMER_VERSION)}</p></div>
@@ -101,7 +122,7 @@ function wishConfirm(rules, extra) {
 // 三個子分頁共用的頂部：分段切換列＋年份說明＋短版警語
 const SUBTABS = [['new', '#/score', '新作落點分析'], ['history', '#/score/history', '歷史落點分析'], ['assess', '#/score/assess', '落點評估']];
 function subTabsHtml(on) {
-  return `<div class="ztabs subtabs" role="tablist" aria-label="落點分析">${SUBTABS.map(([k, href, name]) => `<a role="tab" aria-selected="${k === on}" class="ztab ${k === on ? 'on' : ''}" href="${href}">${name}</a>`).join('')}</div>
+  return `${selectionNavHtml()}<div class="ztabs subtabs" role="tablist" aria-label="落點分析">${SUBTABS.map(([k, href, name]) => `<a role="tab" aria-selected="${k === on}" class="ztab ${k === on ? 'on' : ''}" href="${href}">${name}</a>`).join('')}</div>
     <div class="yearline small"><b>校系、名額照 ${OPEN_YEAR} 學年簡章；落點拿 ${typeof BASIS_YEAR !== 'undefined' ? esc(BASIS_YEAR) : '115'} 學年（去年）各系第一階段實際通過的分數來比。</b>116 年的五標還沒公布，檢定先用 ${SCORE_YEAR} 年的五標估。</div>
     ${discShortHtml()}`;
 }

@@ -27,7 +27,7 @@ async function viewNeed() {
   const invHad = S.mine && S.mine.inv ? Object.values(S.mine.inv).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0) : undefined;
   let invN = invHad, starsNow = {}, verdictsNow = {}, reasonsNow = {}, dlNow = {};
   const dlP = typeof dlLoad === 'function' ? dlLoad() : null;   // 2026-11-28：每一系的上傳截止日，先畫頁面、算好再補（同上面的判定）
-  const render = (stars) => { const codes = items.map((it) => String(it.deptCode)); if (!codes.includes(S.needPick)) S.needPick = codes[0]; const picked = items.find((it) => String(it.deptCode) === S.needPick) || items[0]; const name = (picked.schoolName || '') + ' ' + (picked.name || ''); const tabs = `<div class="dept-rail" role="tablist" aria-label="選一個志願系">${items.map((it) => { const code = String(it.deptCode), title = ((it.schoolName || '') + ' ' + (it.name || '')).trim(), on = code === S.needPick; return `<button type="button" role="tab" class="needtab dept-card" aria-selected="${on}" data-act="needPick" data-code="${esc(code)}" title="${esc(title)}">第 ${esc(it.rank)} 志願<br><span>${esc(title)}</span></button>`; }).join('')}</div>`; view(`<div class="card active"><h2>審查資料準備指引</h2></div>
+  const render = (stars) => { const codes = items.map((it) => String(it.deptCode)); if (!codes.includes(S.needPick)) S.needPick = codes[0]; const picked = items.find((it) => String(it.deptCode) === S.needPick) || items[0]; const name = (picked.schoolName || '') + ' ' + (picked.name || ''); const tabs = `<div class="dept-rail" role="tablist" aria-label="選一個志願系">${items.map((it) => { const code = String(it.deptCode), title = ((it.schoolName || '') + ' ' + (it.name || '')).trim(), on = code === S.needPick; return `<button type="button" role="tab" class="needtab dept-card" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-act="needPick" data-code="${esc(code)}" title="${esc(title)}">第 ${esc(it.rank)} 志願<span>${esc(title)}</span></button>`; }).join('')}</div>`; viewDeptRail(`<div class="card active"><h2>審查資料準備指引</h2></div>
     ${tabs}<div class="need-stage" role="tabpanel" aria-label="${esc(name.trim())}"><div class="need-scroll">${NG.renderGuideCard(picked, stars[String(picked.deptCode)], { docs, official: w.official, invN, verdictByDept: verdictsNow, reasonByDept: reasonsNow, deadlineByDept: dlNow })}</div></div>
     <div class="card"><button class="btn" data-act="needDone">看過了，往下</button></div>`); };
   needRedraw = () => { const y = window.scrollY; render(starsNow); window.scrollTo(0, y); };
@@ -53,7 +53,7 @@ async function viewNeed() {
   });
 }
 ACT.needDone = async (el) => { el.disabled = true; try { await markReqSeen(); } finally { el.disabled = false; } location.hash = '#/mine'; };
-ACT.needPick = (el) => { S.needPick = el.dataset.code; if (needRedraw) needRedraw(); };
+ACT.needPick = (el) => { el.focus({ preventScroll: true }); S.needPick = el.dataset.code; if (needRedraw) needRedraw(); };
 // ── 匯入志願：貼落點通的志願代碼（或網址帶 ?ld1=）──
 function impSay(id, html) { const el = $(id); if (!el) return; if (html) el.innerHTML = html; el.classList.toggle('hidden', !html); }
 async function viewImport() {

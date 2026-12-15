@@ -412,8 +412,43 @@ function guard(f) {
   });
 }
 ACT.reload = () => { homeAt = 0; route(); };
-function setTab(t) { document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.t === t)); show('tabs', t !== 'doc' && t !== 'cart'); }   // 2026-11-25 第 ② 步：購物車三步底部放自己的固定鈕列，不放底部分頁列
+function setTab(t) {
+  const group = { wish: 'score', schedule: 'home' }[t] || t;
+  document.querySelectorAll('#tabs a').forEach((a) => {
+    const active = a.dataset.t === group;
+    a.classList.toggle('on', active);
+    if (active) a.setAttribute('aria-current', 'location');
+    else a.removeAttribute('aria-current');
+  });
+  show('tabs', t !== 'doc' && t !== 'cart');   // 稿件與結帳使用自己的操作列
+}
 const view = (html) => { $('view').innerHTML = html; };
+// 背景資料補上時保留志願列的捲動位置及鍵盤焦點。
+function viewDeptRail(html) {
+  const previous = $('view').querySelector('.dept-rail');
+  const focused = previous && previous.contains(document.activeElement);
+  const left = previous ? previous.scrollLeft : 0;
+  view(html);
+  const rail = $('view').querySelector('.dept-rail');
+  if (!rail) return;
+  rail.scrollLeft = left;
+  const active = rail.querySelector('[aria-selected="true"]');
+  if (active && (!previous || focused)) {
+    const railBox = rail.getBoundingClientRect(), activeBox = active.getBoundingClientRect();
+    if (activeBox.left < railBox.left) rail.scrollLeft += activeBox.left - railBox.left - 4;
+    if (activeBox.right > railBox.right) rail.scrollLeft += activeBox.right - railBox.right + 4;
+    if (focused) active.focus({ preventScroll: true });
+  }
+}
+$('view').addEventListener('keydown', (event) => {
+  const tab = event.target.closest('.dept-rail [role="tab"]');
+  if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
+  const i = tabs.indexOf(tab);
+  const next = { ArrowLeft: (i + tabs.length - 1) % tabs.length, ArrowRight: (i + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+  event.preventDefault();
+  tabs[next].click();
+});
 const loading = '<div class="center muted" data-loading="1"><span class="spin"></span><span class="ld-msg">載入中…</span><div class="ld-slow small hidden" style="margin-top:6px">第一次打開會比較久，請再等一下。</div></div>';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ── 名稱對照 ──
@@ -502,17 +537,18 @@ async function viewHome() {
     + (todo.href2 ? ` <a class="btn ghost" href="${esc(todo.href2)}">${esc(todo.b2)}</a>` : '')
     + (step <= 2 ? '<p class="muted small" style="margin:10px 0 0">已經在落點通挑好志願了？<a href="#/import">匯入志願</a></p>' : '');
   const pendHtml = pend ? `<p class="muted small" style="margin:10px 0 0">還沒做的：${esc(pend.t)} <a href="${esc(pend.href)}">${esc(pend.b)}</a>${pend.href2 ? ` <a href="${esc(pend.href2)}">${esc(pend.b2)}</a>` : ''}</p>` : '';
-  view(`<div class="card"><div class="row spread"><h2 style="margin:0">${esc(h.nickname)}，你好。</h2><button type="button" class="btn ghost sm" data-act="tourOpen" style="min-height:44px">怎麼用</button></div>
-    ${h.consent.general ? '' : '<div class="hint">同意書還沒登錄完成，暫時不能開始寫。請聯絡育才仕。</div>'}</div>
+  view(`<div class="card"><div class="row spread"><h2 style="margin:0">${esc(h.nickname)}，你好。</h2><a class="linkbtn" href="#/schedule">查看日程</a></div>
+    ${h.consent.general ? '' : '<div class="hint caution">同意書還沒登錄完成，暫時不能開始寫。請聯絡育才仕。</div>'}</div>
+  ${tourHtml()}
   <section class="card progress-result"><h2>落點成果</h2><p style="margin:0">${esc(progressResult(j))}</p></section>
   <section id="home-prep"></section>
   <section class="card progress-docs"><h2>文件完成總現況</h2><p style="margin:0">${docs.length ? '已定稿 ' + finalized + '／全部 ' + docs.length : '還沒有文件'}</p></section>
   <div class="card active"><h2>下一步</h2><p style="margin:0 0 10px">${esc(todo.t)}</p>${btn}${pendHtml}
-    <p class="muted small" style="margin:10px 0 0">${homeAt ? esc(when(new Date(homeAt).toISOString())) + ' 讀的資料。' : ''}老師可能剛更新內容，按〔更新〕重新讀一次。<button type="button" class="btn ghost sm" data-act="homeFresh">更新</button></p></div>`);
+    <button type="button" class="linkbtn" data-act="homeFresh">更新進度</button></div>`);
   const prepBase = typeof SCHED === 'object' && SCHED ? SCHED.r : null;   // 2026-11-28 準備時程：行程卡這一次讀之前的那一份（讀完換了＝這一次讀到的，見 prepHome）
   const prepWait = typeof schedPrime === 'function' ? schedPrime(my) : null;
   prepHome({ h, my, wait: prepWait, base: prepBase, todo, pend, step });   // 2026-11-28 準備時程條（問候卡下面）；畫不出來首頁照舊
-  if (typeof tourMaybeOpen === 'function') tourMaybeOpen();
+  tourMount();
 }
 // 2026-11-28 準備時程接線（工單 prep-wire）：首頁問候卡下面放「我的準備時程」（prep_pure.js 算、prep_view.js 畫；呼叫方式照 prep_view.js 檔頭）。
 // 資料只用首頁已經讀到的兩份：me_home（h）與行程卡那一次的 my_schedule（sched.js homeSched 讀完放在 SCHED.r）；不為時程條另外叫後端。行程卡晚到：先放空位，到了再畫。

@@ -198,8 +198,8 @@ function writeDeptPick(items) {
 }
 function writeFullHtml(code) {
   const p = (S.writePack || {})[code]; if (!p || p.state === 'loading') return '<div class="muted small"><span class="spin"></span>整理全文中…</div>';
-  if (p.state === 'fail') return '<div class="hint">全文讀取失敗。</div>';
-  return p.parts.map((x) => x.text ? `<section><h4>${esc(DOC_SHORT[x.L])}</h4><div class="ro" style="white-space:pre-wrap">${esc(x.text)}</div></section>` : `<div class="muted small">${esc(DOC_SHORT[x.L] + '：' + x.state)}</div>`).join('');
+  const warning = p.state === 'fail' ? `<div class="hint caution" role="status">有稿件暫時載入不了。請檢查網路，再試一次。 <button type="button" class="linkbtn" data-act="writeFull" data-dept="${esc(code)}">重試</button></div>` : '';
+  return warning + p.parts.map((x) => x.text ? `<section><h4>${esc(DOC_SHORT[x.L])}</h4><div class="ro" style="white-space:pre-wrap">${esc(x.text)}</div></section>` : `<div class="muted small">${esc(DOC_SHORT[x.L] + '：' + x.state)}</div>`).join('');
 }
 function writeDeptPanel(it, docs) {
   const code = String(it.deptCode), rows = docs.filter((d) => isFree(d) && d.inWishlist !== false && String(d.deptCode) === code);
@@ -208,27 +208,39 @@ function writeDeptPanel(it, docs) {
 }
 function writeDraw() {
   const data = S.writeData, items = (data.wish || []).slice().sort((a, b) => a.rank - b.rank), code = writeDeptPick(items), picked = items.find((x) => String(x.deptCode) === code), no = data.docs.filter(isNO);
-  const rail = items.length ? `<div class="dept-rail" role="tablist" aria-label="選一個志願系">${items.map((it) => { const on = String(it.deptCode) === code; return `<button type="button" class="dept-card" role="tab" aria-selected="${on}" data-act="writePick" data-dept="${esc(it.deptCode)}">第 ${esc(it.rank)} 志願　${esc(it.schoolName || '')} ${esc(it.name || '')}</button>`; }).join('')}</div>` : '';
+  const rail = items.length ? `<div class="dept-rail" role="tablist" aria-label="選一個志願系">${items.map((it) => { const on = String(it.deptCode) === code; return `<button type="button" class="dept-card" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-act="writePick" data-dept="${esc(it.deptCode)}">第 ${esc(it.rank)} 志願<span>${esc(it.schoolName || '')} ${esc(it.name || '')}</span></button>`; }).join('')}</div>` : '';
   const fixed = no.length ? `<section class="card"><h3>N、O（每一系共用）</h3>${no.map((d) => docRow(d, false, '')).join('')}</section>` : '';
-  view(`<div class="card"><div class="row spread"><h2 style="margin:0">撰寫NOPQ</h2><a class="btn ghost sm" href="#/deliver">我要交的（每個志願一張清單）</a></div>${data.topNotes}${data.consent ? '' : '<div class="hint">同意書還沒登錄完成，暫時不能開始寫。請聯絡育才仕。</div>'}${fixed}${rail}${picked ? writeDeptPanel(picked, data.docs) : '<p class="muted">老師還沒幫你開好要寫的稿。</p>'}</div>`);
+  viewDeptRail(`<div class="card"><div class="row spread"><h2 style="margin:0">撰寫NOPQ</h2><a class="btn ghost sm" href="#/deliver">我要交的清單</a></div>${data.topNotes}${data.consent ? '' : '<div class="hint caution">同意書還沒登錄完成，暫時不能開始寫。請聯絡育才仕。</div>'}${fixed}${rail}${picked ? writeDeptPanel(picked, data.docs) : '<p class="muted">老師還沒幫你開好要寫的稿。</p>'}</div>`);
   const host = code && $('write-pick-' + code); if (host && typeof mountDeptPick === 'function') mountDeptPick(code, host);
   const versionHost = code && $('ov-nopq-' + code);
   if (versionHost && window.NX && NX.originalVersions) NX.originalVersions.mountNopq({ deptCode: code, caseDocIds: data.docs.filter((d) => isNO(d) || String(d.deptCode) === code).map((d) => d.caseDocId).filter(Boolean), host: versionHost });
 }
 async function writeLoadPack(code) {
-  const cached = (S.writePack || {})[code]; if (cached && cached.promise) return cached.promise;
+  const cached = (S.writePack || {})[code]; if (cached && cached.state !== 'fail') return cached.promise;
   const docs = S.writeData.docs, refs = DLV_TYPES.map(([L, type]) => ({ L, d: docs.find((x) => x.nopqType === type && (L === 'N' || L === 'O' || String(x.deptCode) === code)) }));
   const pack = { state: 'loading', parts: [], promise: null }; (S.writePack || (S.writePack = {}))[code] = pack;
-  pack.promise = Promise.all(refs.map(async (x) => { if (!x.d) return { L: x.L, text: '', state: '還沒開始', d: null }; const r = await call('get_doc_state', { p_case_doc_id: x.d.caseDocId }, { quiet: true }).catch(() => null); return { L: x.L, d: r && r.ok ? r : null, text: r && r.ok ? fullTextOf(r, r.draft && r.draft.currentVersion) : '', state: r && r.ok ? stepOf(r)[0] : stepOf(x.d)[0] }; })).then((parts) => { pack.parts = parts; pack.state = 'ok'; return pack; }).catch(() => { pack.state = 'fail'; return pack; });
+  pack.promise = Promise.all(refs.map(async (x) => {
+    if (!x.d) return { L: x.L, text: '', state: '還沒開始', d: null };
+    const r = await call('get_doc_state', { p_case_doc_id: x.d.caseDocId }, { quiet: true }).catch(() => null);
+    if (!r || !r.ok) return { L: x.L, d: null, text: '', state: '暫時載入不了', failed: true };
+    return { L: x.L, d: r, text: fullTextOf(r, r.draft && r.draft.currentVersion), state: stepOf(r)[0] };
+  })).then((parts) => {
+    pack.parts = parts;
+    pack.state = parts.some((part) => part.failed) ? 'fail' : 'ok';
+    return pack;
+  }).catch(() => { pack.state = 'fail'; return pack; });
   return pack.promise;
 }
 ACT.writePick = (el) => {
+  el.focus({ preventScroll: true });
   S.writePick = el.dataset.dept; S.writeShowFull = null;
   history.replaceState(null, '', '#/write?dept=' + encodeURIComponent(S.writePick)); writeDraw();
 };
 ACT.writeFull = async (el) => {
-  const code = el.dataset.dept; S.writeShowFull = code; writeDraw();
-  await writeLoadPack(code); if (S.writePick === code && S.writeShowFull === code) writeDraw();
+  const code = el.dataset.dept, my = S.rt, pending = writeLoadPack(code);
+  S.writeShowFull = code; writeDraw();
+  await pending;
+  if (my === S.rt && S.writePick === code && S.writeShowFull === code) writeDraw();
 };
 // ── 第 6、7、8 幕：老師帶你寫、老師改稿、定稿（文件頁）──
 const stopPoll = () => { S.poll++; };

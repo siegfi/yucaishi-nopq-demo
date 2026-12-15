@@ -603,3 +603,91 @@ header.top .sched-top-date { flex:0 0 auto; }
   .work-category-head, .work-version { align-items:flex-start; }
   .work-actions .btn { flex:1 1 132px; }
 }
+
+/* C044 學生端配色、元件與導覽 */
+html.student-app {
+  --paper:var(--white);
+  --paper-2:#F5F7F5;
+  --rule:#DCE4DC;
+  --main-text:var(--white);
+  --dream:#635629;
+  --student-nav-height:60px;
+  --student-nav-offset:calc(var(--student-nav-height) + env(safe-area-inset-bottom));
+  --cart-bar-height:112px;
+}
+.student-app body { padding-bottom:16px; line-height:1.5; }
+.student-app h1, .student-app h2, .student-app h3,
+.student-app .sched-next b, .student-app .sched-row > .muted { font-family:var(--font); }
+.student-app h1, .student-app h2, .student-app h3 { font-weight:700; }
+.student-app .top .who a { text-decoration:none; }
+.student-app .top .who a:hover { text-decoration:underline; }
+
+.student-app .card { background:var(--white); border:1px solid var(--rule); border-radius:12px; box-shadow:none; padding:14px; }
+.student-app .card.active { border-color:var(--rule); box-shadow:none; }
+.student-app .hint, .student-app .teach, .student-app .disc, .student-app .exam-method {
+  background:var(--paper-2); border:1px solid var(--rule); border-radius:8px; color:var(--ink-2); padding:8px 12px;
+}
+.student-app .hint.caution, .student-app .state-error, .student-app .issue, .student-app .cm {
+  background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:8px; color:var(--ink);
+}
+.student-app .hint > p { margin:4px 0; }
+.student-app .page-help { margin:0 0 12px; padding:0 12px; }
+.student-app .page-help > summary { min-height:var(--tap); padding:10px 0; font-weight:700; cursor:pointer; }
+.student-app .page-help-body { padding-bottom:8px; }
+.student-app .page-help-body ul { margin:0; padding-left:1.4em; }
+.student-app .page-help-body li + li { margin-top:6px; }
+.student-app #disc-ack .tick { display:inline-flex; align-items:center; gap:8px; min-height:var(--tap); }
+.student-app #disc-ack .row { margin-top:8px; }
+
+.student-app .btn.ghost:not(:disabled) { background:var(--white); color:var(--main); }
+.student-app .linkbtn {
+  display:inline-flex; align-items:center; justify-content:center; min-height:var(--tap);
+  min-width:var(--tap); padding-inline:3px; text-underline-offset:3px;
+}
+.student-app .selection-nav { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
+.student-app .selection-nav .btn { flex:1 1 130px; justify-content:center; }
+.student-app .selection-nav .btn.on { background:#EAF3E8; border-color:var(--main); color:var(--main); box-shadow:inset 0 0 0 1px var(--main); font-weight:700; }
+
+.student-app:has(#app:not(.hidden) > #tabs:not(.hidden)) { scroll-padding-bottom:calc(var(--student-nav-offset) + 12px); }
+.student-app:has(#app:not(.hidden) > #tabs:not(.hidden)) body { padding-bottom:calc(var(--student-nav-offset) + 16px); }
+.student-app nav.tabs {
+  inset:auto 0 0; width:auto; height:var(--student-nav-offset); flex-direction:row; justify-content:center;
+  gap:2px; padding:3px 4px calc(4px + env(safe-area-inset-bottom)); background:var(--white); border:0; border-top:1px solid var(--rule);
+}
+.student-app nav.tabs a {
+  flex:1 1 0; min-width:44px; max-width:150px; min-height:44px; flex-direction:column; align-items:center; justify-content:center;
+  gap:2px; padding:2px; font-size:var(--fs-sm); line-height:1.15; white-space:nowrap; color:var(--muted); border-radius:8px;
+}
+.student-app nav.tabs svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.student-app nav.tabs a:hover, .student-app nav.tabs a.on { color:var(--main); background:#EAF3E8; }
+.student-app nav.tabs a.on { font-weight:700; box-shadow:inset 0 -2px 0 var(--main); }
+.student-app nav.tabs :focus-visible { outline-offset:-3px; }
+.student-app .toast { bottom:calc(var(--student-nav-offset) + 10px); }
+.student-app .selline { bottom:var(--student-nav-offset); }
+.student-app body.has-selbar:has(#app > #tabs:not(.hidden)) { padding-bottom:calc(var(--student-nav-offset) + 80px); }
+.student-app body.has-selbar .toast { bottom:calc(var(--student-nav-offset) + 68px); }
+.student-app body:has([data-act="saveDraft"]) { padding-bottom:calc(180px + env(safe-area-inset-bottom)); }
+@media (min-width:900px) {
+  .student-app #app { padding-left:0; }
+  .student-app .selwrap, .student-app #sc-sel.selwrap, .student-app #lv-bar.selwrap { left:0; bottom:var(--student-nav-offset); }
+  .student-app body.has-selbar-w:has(#app > #tabs:not(.hidden)) { padding-bottom:calc(var(--student-nav-offset) + var(--selh, 160px) + 24px); }
+  .student-app body.has-selbar-w .toast { bottom:calc(var(--student-nav-offset) + var(--selh, 160px) + 16px); }
+}
+
+.student-app .dept-rail {
+  max-width:100%; align-items:stretch; scroll-snap-type:x proximity; scroll-padding-inline:4px; padding:4px 4px 10px;
+}
+.student-app .dept-card {
+  flex:0 0 auto; min-width:var(--tap); max-width:min(17rem, 78%); min-height:var(--tap);
+  padding:8px 14px; font:inherit; font-size:var(--fs-sm); color:var(--ink); border:1px solid var(--border-strong);
+  border-radius:24px; background:var(--white); cursor:pointer;
+}
+.student-app .dept-card span { display:block; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
+.student-app .dept-card[aria-selected="true"] { border:1px solid var(--main); box-shadow:inset 0 0 0 1px var(--main); background:#EAF3E8; color:var(--main); }
+
+.student-app:has(#cartbar) { scroll-padding-bottom:calc(var(--cart-bar-height) + env(safe-area-inset-bottom)); }
+.student-app .cartbar { max-height:calc(var(--cart-bar-height) + env(safe-area-inset-bottom)); overflow-y:auto; }
+.student-app .cart-spacer { height:calc(var(--cart-bar-height) + env(safe-area-inset-bottom)); }
+.student-app body:has(#cartbar) .toast { bottom:calc(var(--cart-bar-height) + env(safe-area-inset-bottom) + 8px); }
+.student-app #cart-notice { background:var(--paper-2); border-color:var(--rule); }
+.student-app .shop-p .row:has(.shop-q) { flex-wrap:nowrap; }

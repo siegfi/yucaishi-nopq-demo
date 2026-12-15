@@ -7,7 +7,7 @@
 
 const DL = { uid: null, p: null, r: undefined, at: 0, busy: false };   // r：undefined＝還沒回來，null＝讀不到，其餘＝my_schedule 的回傳
 const DL_FAIL_MS = 60000;   // 讀不到時 60 秒內不再重叫（寫稿頁每次重畫都會問一次）；之後下一次畫面再試
-const DL_NO_DATA = '這一系的截止日還沒整理進來，請看簡章。';
+const DL_NO_DATA = '上傳截止日請查閱該系簡章。';
 const DL_NO_DEADLINE = '簡章沒寫上傳截止日。';
 const DL_FIRST = '最早的';
 const DL_WD = '日一二三四五六';
