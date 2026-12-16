@@ -1,0 +1,12 @@
+.providers,.refGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.providers button{white-space:normal;min-height:50px}
+#member .demo{font-size:15px;margin:14px 0}
+#member .pair{margin-top:20px}
+.invite{padding:20px;border-radius:16px;border:1px solid #c0d9cd;background:#f2faf5;margin:22px 0;overflow-wrap:anywhere}
+.refGrid>div{min-width:0;padding:16px;background:white;border-radius:12px}
+.refGrid p{font-size:16px}.refGrid label{display:block}
+#ownCode{font-family:ui-monospace,monospace;letter-spacing:2px;font-size:22px;font-weight:800;user-select:all}
+#entryRow input{display:block;width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid #678a7b;margin-bottom:10px;min-width:0;text-transform:uppercase}
+.invite summary{padding:10px 0;cursor:pointer}
+#refNotice:not(:empty){font-weight:700;border-left:3px solid var(--pine);padding:8px 14px}
+@media(max-width:680px){.providers,.refGrid{grid-template-columns:1fr}.invite{padding:12px}.refGrid>div{padding:12px}.invite button{white-space:normal}}

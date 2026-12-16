@@ -1,0 +1,77 @@
+<!doctype html><html lang="zh-Hant"><head><meta name="robots" content="noindex,nofollow,noarchive">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; connect-src 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="pilot.css"><link rel="stylesheet" href="portal.css"><title>探索與落點｜育才仕</title><script defer src="questions.js"></script><script defer src="scenes.js"></script><script defer src="journey.js"></script><script defer src="engine/wubiao_multi_year.js"></script><script defer src="engine/caac_history_116.js"></script><script defer src="engine/caac_116_full.js"></script><script defer src="engine/luodian_core.js"></script><link rel="stylesheet" href="analysis.css"><script defer src="engine/caac_115_screen.js"></script><script defer src="detail.js"></script><link rel="stylesheet" href="invite.css"><script defer src="invite.js"></script><script defer src="member.js"></script></head><body><header><a class="brand" href="index.html">育才仕<span>升學探索</span></a><nav aria-label="網站導覽"><a href="qa.html">Q &amp; A</a><a class="outline button" data-member-link href="#member">加入會員</a></nav></header><main><nav class="gap" aria-label="切換工具"><a href="#quiz">18 學群探索</a><a href="#scores">免費落點分析</a></nav><p id="boot" role="status">正在開啟工具…</p><section class="box" id="quiz" hidden><div class="mark">18 學群探索</div>
+<h2 id="title" tabindex="-1">如果是你，會想怎麼做？</h2>
+<div id="about"><p>12 個生活情境，每題依序選最想做和第二想做的事。完成後會看見興趣雷達、18 學群分布與選擇理由。</p>
+<p class="mini">這是興趣探索練習，無法預測能力或錄取結果。離開或重新整理前可下載文字筆記。</p>
+<button id="start" disabled>開始探索</button></div>
+<div id="quizPanel" hidden><div class="bar"><b id="count"></b><button class="line" id="restart">重新開始</button></div>
+<progress id="prog" max="12"></progress>
+<div class="pair"><div><div id="scene" class="drawing"></div><p id="story" class="gap"></p></div>
+<div><p id="ask"></p><div id="options" class="opts"></div>
+<div class="actions gap"><button class="outline" id="prev">上一題</button><button class="line" id="undo">重選本題</button><button id="next">下一題</button></div>
+<small id="qnote" role="status"></small></div></div></div>
+<div id="results" hidden>
+<div class="pair"><div id="radar"></div><div><h3 id="resultTitle"></h3><p id="interpret"></p><div id="reasons"></div></div></div>
+<p class="mini">六個面向為本次討論的分類方式。第一選擇 2 分，第二選擇 1 分，每群出現五題。零分表示這次沒選到，分數與能力無關。相同分數和第一選擇次數一併保留。</p>
+<details><summary>看完整 18 學群與原始分數</summary><div class="directory" id="allGroups"></div></details>
+<aside class="joinBox"><div class="mark">免費會員　／　學群探索</div><h3>想留住這張興趣雷達嗎？</h3><p>確認信箱後，勾選探索結果，保留 18 學群分數和推薦方向。下次切到落點時，可以先看相關校系，也能一鍵解除篩選。</p><p class="mini">不加入也能看完整結果、修改答案及下載筆記。此示範只保留到工具頁關閉或重新整理。</p><a id="returnQuiz" class="button" href="#member">加入免費會員，保存探索結果</a></aside><div class="actions gap"><button class="outline" id="notes">下載探索筆記</button><button class="line" id="revise">回去改答案</button></div></div></section>
+<section class="box" id="scores" hidden><p id="loadingScores" role="status">正在讀取校系資料…</p><div class="mark">免費落點分析</div><h2>哪些校系值得再看看？</h2>
+<p>輸入練習級分，沒考的科目留空。這裡使用 116 學年校系資料，以 115 學年五標與篩選紀錄試算，不代表今年結果或錄取機率。</p>
+<label>成績來源　<select id="source"><option>模考或預估</option><option>正式學測成績</option></select></label><div class="fields gap"><label>國文<input id="zh" type="number" min="0" max="15" step="1" placeholder="0–15" inputmode="numeric"></label><label>英文<input id="en" type="number" min="0" max="15" step="1" placeholder="0–15" inputmode="numeric"></label><label>數學 A<input id="ma" type="number" min="0" max="15" step="1" placeholder="0–15" inputmode="numeric"></label><label>數學 B<input id="mb" type="number" min="0" max="15" step="1" placeholder="0–15" inputmode="numeric"></label><label>社會<input id="soc" type="number" min="0" max="15" step="1" placeholder="0–15" inputmode="numeric"></label><label>自然<input id="sci" type="number" min="0" max="15" step="1" placeholder="0–15" inputmode="numeric"></label><label>英聽<select id="listen"><option value="">未填</option><option>A</option><option>B</option><option>C</option><option>F</option></select></label></div>
+<div class="actions gap"><button id="compare" disabled>看落點</button><button class="outline" id="example" disabled>帶入範例</button><button class="line" id="erase">清空</button></div>
+<section class="analysisFilters">
+<h3>縮小校系範圍</h3>
+<div class="fields"><label>學群<select id="scope"><option value="">全部學群</option></select></label><label>地區<select id="region"><option value="">不限地區</option></select></label><label>學校<select id="school"><option value="">全部學校</option></select></label>
+<label>不想採計的科目<select id="avoid"><option value="">不排除</option></select></label>
+<label>排序<select id="order"><option value="">可比較優先</option><option value="chance">較穩優先</option><option value="school">學校名稱</option></select></label>
+<label>關鍵字<input type="search" placeholder="校名、系名、代碼" id="keyword"></label></div>
+<button class="line" id="clearFilters">清除篩選</button></section>
+<details class="record"><summary id="chosenCount">我的志願比較　0 / 6</summary><div id="shortlist"></div><a href="#member">保存志願順序與級分 →</a></details>
+<p role="status" id="selectionNote"></p>
+<details class="explain"><summary>怎麼看保底、正常、夢幻和級分差距？</summary><p>先檢查檢定條件，再比對歷年第一階段分數。保底代表過去條件下較有餘裕，正常代表接近門檻，夢幻代表仍有差距。每年的競爭情況都會改變。</p><p>遇到多個條件，落點取最不利的一項。正數表示比門檻高，負數表示不足。合科是幾科相加，加權總分是各科乘上權重再相加。缺少成績、需看其他考試或無法跨年比較時，會另列原因。</p><p>這個版本以 115 學年五標當作輸入和對照的共同基準，同一科的換算級分與輸入相同。</p></details>
+<div id="zones" aria-label="結果分類" class="actions gap"></div>
+<p id="filter" class="mini"></p><button id="unfilter" hidden class="line">解除學群預篩</button>
+<a class="direct" id="goSave" href="#member" hidden>加入會員，保存這次比較 →</a><p role="status" id="summary"></p><div id="assessment"></div><button id="more" class="outline" hidden>再看 12 個校系</button>
+<p class="mini gap">資料取自育才仕校系對照表與歷年一階資料。各系採計、檢定及名額請核對<a href="https://www.cac.edu.tw/" target="_blank" rel="noopener noreferrer">甄選委員會當年度簡章</a>。這裡只在瀏覽器內試算。</p>
+<aside class="joinBox" hidden><div class="mark">免費會員　／　落點分析</div><h3>想比較兩次模考，或換一組志願？</h3><p>加入或登入後，選擇保存這次級分、英聽、篩選條件和志願順序。每次另存一版，在「我的紀錄」查看分數差異、帶回重排或移除。</p><p class="mini">不加入也能免費看校系詳情、比較和排序。此示範只在這個工具頁保留，重新整理或離開即清除。</p><a id="returnScore" class="button" href="#member">加入免費會員，保存這次比較</a></aside></section><section class="box" id="member" hidden>
+<div class="mark">育才仕　／　個人會員</div>
+<h2>把探索結果和志願放在一起</h2>
+<p>問卷與落點都能免費看完。想回看自己的選擇，再加入會員，決定保留哪些紀錄。</p>
+<p id="receipt" role="status" tabindex="-1"></p><aside class="demo"><b>測試體驗</b>　使用虛構信箱，不收個資、不寄信、不建立正式帳號。紀錄只留在這個工具頁，切換問卷與落點會保留，重新整理、離開或關閉即清除。正式註冊依服務開放情形提供。</aside>
+<section id="welcome">
+<h3>選擇加入或登入方式</h3>
+<p class="mini">登入流程示範，請勿輸入真實帳號。選擇下方方式後，會在本頁模擬確認，不會前往外部網站。</p>
+<div class="providers" id="providers"><button class="outline" id="google">使用 Google 帳號</button><button class="outline" id="facebook">使用 Facebook 帳號</button><button id="join">使用 Email 加入</button><button class="line" id="existing">已有帳號，使用 Email 登入</button></div>
+<section id="socialConfirm" class="record" hidden tabindex="-1"><h3 id="socialTitle"></h3><p>只示範取得登入身分與信箱，不讀取信件、好友名單或貼文。不會自動保存問卷或成績。</p>
+<p class="demoAddress">student@example.invalid</p>
+<div class="actions"><button id="socialOK">確認使用示範帳號</button><button id="cancelSocial" class="line">取消</button></div>
+<button id="noEmail" class="line">沒有提供信箱？改用 Email 驗證</button></section>
+<p class="mini">使用 Gmail 可選 Google。從 IG 或 Threads 開啟本頁，也可以直接用平常收信的 Email。個人會員不必先加入班級。</p><section id="proof" class="record" hidden><h3 id="verifyTitle"></h3><p>示範收件信箱　student@example.invalid</p>
+<details id="letter"><summary>打開示範驗證信</summary><p>這封示範信只用來確認會員身分。按下確認後，回到原頁挑選想保存的內容。</p><button id="verify">確認信箱，返回育才仕</button></details>
+<p class="mini gap">收不到信時，請先檢查信箱和垃圾郵件，再重寄確認信。這裡只更新示範信。</p><button id="resend" class="outline">重寄示範確認信</button>
+<button class="line" id="cancelVerify">取消驗證</button></section><div class="pair gap"><section><h3>探索紀錄</h3><p>留住雷達圖、學群分數和推薦方向。回到落點分析時，可以先看相關校系，隨時解除篩選。</p></section><section><h3>落點紀錄</h3><p>每次保留一版成績、篩選條件和志願順序，之後可載回其中一版，查看前後差異。</p></section></div>
+<details class="explain"><summary>我有老師給的開通連結，還要再加入嗎？</summary><p>已有育才仕帳號請沿用原帳號。正式學生端在開放註冊時，可先註冊並到信箱確認。登入後，再從老師提供的開通連結認領課程。</p><p>免費探索與試算不需要課程開通連結。這個示範頁不會開通課程，也不需要輸入真實帳號或開通碼。</p></details>
+</section>
+<section id="verified" tabindex="-1" hidden><h3 id="identity"></h3><a id="jumpInvite" href="#member">推薦與邀請　／　查看或輸入推薦碼 ↓</a><h3 class="gap">選擇要保留的紀錄</h3>
+<p id="pending"></p><label class="check"><input type="checkbox" id="pickQ"><span id="whatQ"></span></label>
+<label class="check"><input type="checkbox" id="pickS"><span id="whatS"></span></label>
+<p class="mini">保存問卷後，落點會先篩出對應學群，可隨時解除。保存比較會新增一版，保留原先的志願順序和成績供對照。</p>
+<div class="actions"><button id="remember">確認保存所選結果</button><button class="line" id="logout">登出並清除示範紀錄</button></div><section class="invite" id="referral" aria-labelledby="inviteTitle">
+<h3 id="inviteTitle">推薦與邀請</h3>
+<div class="refGrid"><div><b>我的推薦碼</b><p>把這組碼傳給朋友，請他加入會員後填入。</p>
+<div class="actions"><output id="ownCode"></output><button id="copyCode" class="outline">複製推薦碼</button></div></div>
+<div><label for="friendCode"><strong>輸入朋友的推薦碼（選填）</strong></label>
+<p>已經有人邀請你嗎？可在加入後再填，確認前都能修改。</p>
+<div id="entryRow"><input id="friendCode" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="18" placeholder="輸入 8 碼英數"><button id="checkCode">核對推薦碼</button></div>
+<div id="confirmBind" hidden><p id="bindText"></p><div class="actions"><button id="bind">確認綁定</button><button class="line" id="editCode">重新輸入</button></div></div>
+<div id="linked" hidden></div></div></div>
+<p id="refNotice" role="status"></p>
+<details id="inviteLog"><summary>我的邀請進度</summary><p id="inviteCount"></p><ul id="inviteHistory"></ul></details>
+<details id="refDemo"><summary>試試看推薦流程</summary><p>只在這個工具頁模擬，不會邀請真人或發放額度。範例朋友的推薦碼是 <b>FRND7826</b>。</p>
+<div class="actions"><button class="outline" id="sampleCode">帶入範例碼</button><button class="outline" id="fakeInvite">模擬一位朋友使用我的碼</button><button class="line" id="fakeFirst" disabled>模擬朋友首次完成試批</button></div></details>
+<p class="mini">每人可綁定一位推薦人，不能填自己的碼。推薦不會讓對方看到你的成績、問卷或文章。示範碼僅供測試，登出或重整即失效。</p>
+</section></section>
+<div id="kept"></div>
+<div class="actions gap"><a id="backTool" href="#quiz">回到學群探索</a><a href="#scores">免費試算落點</a></div></section></main><footer>育才仕　／　線上測試版　 ·　不建立帳號，不受理報名。　<a href="index.html">首頁</a></footer></body></html>

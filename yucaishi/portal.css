@@ -1,0 +1,22 @@
+#equalLayout{padding-top:clamp(32px,6vw,72px)}
+#equalLayout h1{margin-bottom:clamp(22px,3vw,40px)}
+#equalLayout .cards a{transition:transform .18s,border-color .18s}
+#equalLayout .cards a:is(:hover,:focus-visible){transform:translateY(-3px);border-color:var(--pine)}
+#equalLayout .cards b{font-size:clamp(16px,1.7vw,21px);padding:16px 16px 3px}
+#equalLayout .cards span{display:block;color:var(--sub);padding:0 16px 20px;font-size:15px}
+#suggest{margin:24px 0;padding:18px 0;border-top:1px solid var(--rule)}
+#routeNote{padding-top:16px}#routeNote p{margin:0 0 6px}
+#routeNote a{display:inline-block;margin-right:24px;line-height:2.5}
+#grade button[aria-pressed=true]{background:var(--pine);color:white}
+.cards.three,.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.cards.single{grid-template-columns:1fr}
+.fields input,.fields select,#keyword{display:block;width:100%;min-width:0;min-height:46px;padding:8px;border:1px solid #88a599;border-radius:8px;background:white;font:inherit}
+nav a{padding:8px 0}nav a[aria-current=page]{font-weight:bold;text-decoration:underline;text-underline-offset:5px}
+.qa{max-width:820px;margin:auto}.qa h2{margin-top:36px}
+.qa details{padding:16px 0;border-bottom:1px solid var(--rule)}
+.qa summary{font-size:1.12em;cursor:pointer}.qa details p{margin:12px 0 0}
+.qa details p+p{border-left:3px solid #49836d;padding-left:14px}
+.qa a{display:inline-block;margin-right:12px;line-height:2.4}
+@media(max-width:760px){.cards.three{grid-template-columns:1fr}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}#equalLayout .cards b{padding:10px 8px 3px}#equalLayout .cards span{font-size:14px;padding:0 8px 12px}#grade{gap:6px}#grade strong{width:100%}#grade button{flex:1}header .brand span{display:none}header nav{margin:0;width:auto}header{gap:4px}header .button{padding:8px}#suggest{margin:10px 0}}
+@media(max-width:360px){#equalLayout .cards b{font-size:15px}#equalLayout .cards span{font-size:13px}}
+@media(prefers-reduced-motion:reduce){#equalLayout .cards a{transition:none}}
