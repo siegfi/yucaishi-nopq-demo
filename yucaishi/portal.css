@@ -20,3 +20,19 @@ nav a{padding:8px 0}nav a[aria-current=page]{font-weight:bold;text-decoration:un
 @media(max-width:760px){.cards.three{grid-template-columns:1fr}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}#equalLayout .cards b{padding:10px 8px 3px}#equalLayout .cards span{font-size:14px;padding:0 8px 12px}#grade{gap:6px}#grade strong{width:100%}#grade button{flex:1}header .brand span{display:none}header nav{margin:0;width:auto}header{gap:4px}header .button{padding:8px}#suggest{margin:10px 0}}
 @media(max-width:360px){#equalLayout .cards b{font-size:15px}#equalLayout .cards span{font-size:13px}}
 @media(prefers-reduced-motion:reduce){#equalLayout .cards a{transition:none}}
+header .realLogin{white-space:nowrap}
+.realAccount{padding:0 0 24px;margin-bottom:26px;border-bottom:1px solid var(--rule)}
+.realAccount h2{margin-top:0}
+.realAccount p{max-width:40em}
+@media(max-width:480px){
+ header nav{gap:8px;font-size:14px}
+ header nav .button{font-size:14px;min-height:44px;padding:7px}
+ header .brand{font-size:20px;gap:7px;letter-spacing:0}
+ header .brand:before{width:18px;height:23px}
+}
+@media(max-width:360px){
+ header nav{gap:6px}
+ header nav .button{padding:5px;font-size:13px}
+ header .brand{font-size:18px;gap:4px}
+ header .brand:before{display:none}
+}

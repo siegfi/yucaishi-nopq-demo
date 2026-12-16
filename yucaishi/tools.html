@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-Hant"><head><meta name="robots" content="noindex,nofollow,noarchive">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; connect-src 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'">
-<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="pilot.css"><link rel="stylesheet" href="portal.css"><title>探索與落點｜育才仕</title><script defer src="questions.js"></script><script defer src="scenes.js"></script><script defer src="journey.js"></script><script defer src="engine/wubiao_multi_year.js"></script><script defer src="engine/caac_history_116.js"></script><script defer src="engine/caac_116_full.js"></script><script defer src="engine/luodian_core.js"></script><link rel="stylesheet" href="analysis.css"><script defer src="engine/caac_115_screen.js"></script><script defer src="detail.js"></script><link rel="stylesheet" href="invite.css"><script defer src="invite.js"></script><script defer src="member.js"></script></head><body><header><a class="brand" href="index.html">育才仕<span>升學探索</span></a><nav aria-label="網站導覽"><a href="qa.html">Q &amp; A</a><a class="outline button" data-member-link href="#member">加入會員</a></nav></header><main><nav class="gap" aria-label="切換工具"><a href="#quiz">18 學群探索</a><a href="#scores">免費落點分析</a></nav><p id="boot" role="status">正在開啟工具…</p><section class="box" id="quiz" hidden><div class="mark">18 學群探索</div>
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="pilot.css"><link rel="stylesheet" href="portal.css"><title>探索與落點｜育才仕</title><script defer src="questions.js"></script><script defer src="scenes.js"></script><script defer src="journey.js"></script><script defer src="engine/wubiao_multi_year.js"></script><script defer src="engine/caac_history_116.js"></script><script defer src="engine/caac_116_full.js"></script><script defer src="engine/luodian_core.js"></script><link rel="stylesheet" href="analysis.css"><script defer src="engine/caac_115_screen.js"></script><script defer src="detail.js"></script><link rel="stylesheet" href="invite.css"><script defer src="invite.js"></script><script defer src="member.js"></script></head><body><header><a class="brand" href="index.html">育才仕<span>升學探索</span></a><nav aria-label="網站導覽"><a href="qa.html">Q &amp; A</a><a class="outline button" data-member-link href="#member">加入會員</a><a class="button realLogin" href="https://siegfi.github.io/yucaishi-nopq-demo/login/" target="_blank" rel="noopener noreferrer" aria-label="後台登入，學生或老師，另開分頁">後台登入</a></nav></header><main><nav class="gap" aria-label="切換工具"><a href="#quiz">18 學群探索</a><a href="#scores">免費落點分析</a></nav><p id="boot" role="status">正在開啟工具…</p><section class="box" id="quiz" hidden><div class="mark">18 學群探索</div>
 <h2 id="title" tabindex="-1">如果是你，會想怎麼做？</h2>
 <div id="about"><p>12 個生活情境，每題依序選最想做和第二想做的事。完成後會看見興趣雷達、18 學群分布與選擇理由。</p>
 <p class="mini">這是興趣探索練習，無法預測能力或錄取結果。離開或重新整理前可下載文字筆記。</p>
@@ -36,19 +36,22 @@
 <a class="direct" id="goSave" href="#member" hidden>加入會員，保存這次比較 →</a><p role="status" id="summary"></p><div id="assessment"></div><button id="more" class="outline" hidden>再看 12 個校系</button>
 <p class="mini gap">資料取自育才仕校系對照表與歷年一階資料。各系採計、檢定及名額請核對<a href="https://www.cac.edu.tw/" target="_blank" rel="noopener noreferrer">甄選委員會當年度簡章</a>。這裡只在瀏覽器內試算。</p>
 <aside class="joinBox" hidden><div class="mark">免費會員　／　落點分析</div><h3>想比較兩次模考，或換一組志願？</h3><p>加入或登入後，選擇保存這次級分、英聽、篩選條件和志願順序。每次另存一版，在「我的紀錄」查看分數差異、帶回重排或移除。</p><p class="mini">不加入也能免費看校系詳情、比較和排序。此示範只在這個工具頁保留，重新整理或離開即清除。</p><a id="returnScore" class="button" href="#member">加入免費會員，保存這次比較</a></aside></section><section class="box" id="member" hidden>
-<div class="mark">育才仕　／　個人會員</div>
+<section class="realAccount" aria-labelledby="realTitle"><h2 id="realTitle">已有育才仕帳號？</h2>
+<p>請選擇身分，用原本的帳號登入後台。另開分頁，這裡的問卷和試算會留著，不會自動轉入帳號。</p>
+<div class="actions"><a class="button" href="https://siegfi.github.io/yucaishi-nopq-demo/app/" target="_blank" rel="noopener noreferrer">學生登入</a><a class="button outline" href="https://siegfi.github.io/yucaishi-nopq-demo/teacher/" target="_blank" rel="noopener noreferrer">老師登入</a></div></section>
+<div class="mark">育才仕　／　免費會員體驗</div>
 <h2>把探索結果和志願放在一起</h2>
 <p>問卷與落點都能免費看完。想回看自己的選擇，再加入會員，決定保留哪些紀錄。</p>
 <p id="receipt" role="status" tabindex="-1"></p><aside class="demo"><b>測試體驗</b>　使用虛構信箱，不收個資、不寄信、不建立正式帳號。紀錄只留在這個工具頁，切換問卷與落點會保留，重新整理、離開或關閉即清除。正式註冊依服務開放情形提供。</aside>
 <section id="welcome">
-<h3>選擇加入或登入方式</h3>
+<h3>體驗加入會員的流程</h3>
 <p class="mini">登入流程示範，請勿輸入真實帳號。選擇下方方式後，會在本頁模擬確認，不會前往外部網站。</p>
-<div class="providers" id="providers"><button class="outline" id="google">使用 Google 帳號</button><button class="outline" id="facebook">使用 Facebook 帳號</button><button id="join">使用 Email 加入</button><button class="line" id="existing">已有帳號，使用 Email 登入</button></div>
+<div class="providers" id="providers"><button class="outline" id="google">模擬 Google 登入</button><button class="outline" id="facebook">模擬 Facebook 登入</button><button id="join">模擬 Email 加入</button><button class="line" id="existing">模擬 Email 登入</button></div>
 <section id="socialConfirm" class="record" hidden tabindex="-1"><h3 id="socialTitle"></h3><p>只示範取得登入身分與信箱，不讀取信件、好友名單或貼文。不會自動保存問卷或成績。</p>
 <p class="demoAddress">student@example.invalid</p>
 <div class="actions"><button id="socialOK">確認使用示範帳號</button><button id="cancelSocial" class="line">取消</button></div>
 <button id="noEmail" class="line">沒有提供信箱？改用 Email 驗證</button></section>
-<p class="mini">使用 Gmail 可選 Google。從 IG 或 Threads 開啟本頁，也可以直接用平常收信的 Email。個人會員不必先加入班級。</p><section id="proof" class="record" hidden><h3 id="verifyTitle"></h3><p>示範收件信箱　student@example.invalid</p>
+<p class="mini">示範帳號無法進入後台。已有帳號請用本頁上方的學生或老師登入。</p><section id="proof" class="record" hidden><h3 id="verifyTitle"></h3><p>示範收件信箱　student@example.invalid</p>
 <details id="letter"><summary>打開示範驗證信</summary><p>這封示範信只用來確認會員身分。按下確認後，回到原頁挑選想保存的內容。</p><button id="verify">確認信箱，返回育才仕</button></details>
 <p class="mini gap">收不到信時，請先檢查信箱和垃圾郵件，再重寄確認信。這裡只更新示範信。</p><button id="resend" class="outline">重寄示範確認信</button>
 <button class="line" id="cancelVerify">取消驗證</button></section><div class="pair gap"><section><h3>探索紀錄</h3><p>留住雷達圖、學群分數和推薦方向。回到落點分析時，可以先看相關校系，隨時解除篩選。</p></section><section><h3>落點紀錄</h3><p>每次保留一版成績、篩選條件和志願順序，之後可載回其中一版，查看前後差異。</p></section></div>
